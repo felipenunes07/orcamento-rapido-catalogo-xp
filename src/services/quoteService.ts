@@ -94,7 +94,7 @@ async function createAndUploadExcel(quote: QuoteData): Promise<string | null> {
     const excelBlob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     
     // Upload to Supabase Storage
-    const filePath = `orcamento-${quote.number}-${Date.now()}.xlsx`;
+    const filePath = quote.excelFilename;
     
     const { data, error } = await supabase.storage
       .from(BUCKET_NAME)
@@ -135,7 +135,7 @@ export const saveQuote = async (items: CartItem[]): Promise<QuoteData> => {
     }, 0);
 
     // Create the quote object
-    const excelFilename = `orcamento-${quoteNumber}-${new Date().toISOString().split('T')[0]}.xlsx`;
+    const excelFilename = `orcamento-${quoteNumber}.xlsx`;
     
     const newQuote: QuoteData = {
       id: crypto.randomUUID(),
@@ -193,7 +193,7 @@ export const saveQuote = async (items: CartItem[]): Promise<QuoteData> => {
         return sum + unitPrice * item.quantity
       }, 0),
       date: new Date().toISOString(),
-      excelFilename: `orcamento-${quoteNumber}-${new Date().toISOString().split('T')[0]}.xlsx`
+      excelFilename: `orcamento-${quoteNumber}.xlsx`
     };
     return saveToLocalStorage(localQuote);
   }
