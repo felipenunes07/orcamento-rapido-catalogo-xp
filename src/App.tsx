@@ -4,6 +4,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { ThemeProvider } from '@/components/theme-provider'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Routes, Route, Outlet } from 'react-router-dom'
+import { CustomerAuthProvider } from './context/CustomerAuthContext'
 import { CartProvider } from './context/CartContext'
 import { fetchBateriaProducts } from './services/sheetService'
 
@@ -18,6 +19,7 @@ const queryClient = new QueryClient()
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
+    <CustomerAuthProvider>
     <ThemeProvider>
       <TooltipProvider>
         <Toaster />
@@ -80,6 +82,7 @@ const App = () => (
         </BrowserRouter>
       </TooltipProvider>
     </ThemeProvider>
+    </CustomerAuthProvider>
   </QueryClientProvider>
 )
 

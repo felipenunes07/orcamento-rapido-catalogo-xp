@@ -121,7 +121,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode; storageKey?: st
     setCartItems(prevItems => {
       const newItems = prevItems.map(item => {
         // Encontra o produto atualizado na lista de produtos
-        const updatedProduct = products.find(p => p.id === item.product.id)
+        const updatedProduct = products.find(p => p.sku === item.product.sku)
         if (updatedProduct) {
           // Atualiza o produto no carrinho com os novos valores
           return {
@@ -136,6 +136,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode; storageKey?: st
       const hasChanges = newItems.some((newItem, index) => {
         const oldItem = prevItems[index]
         return (
+          newItem.product.id !== oldItem.product.id ||
           newItem.product.valor !== oldItem.product.valor ||
           newItem.product.promocao !== oldItem.product.promocao ||
           newItem.product.qualidade !== oldItem.product.qualidade

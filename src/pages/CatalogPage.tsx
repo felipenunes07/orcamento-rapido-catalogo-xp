@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
+import { useCustomerAuth } from '../context/CustomerAuthContext'
+import { priceProducts } from '../services/customerPricing'
 import Layout from '../components/layout/Layout'
 import ProductGrid from '../components/catalog/ProductGrid'
 import QuoteCart from '../components/quote/QuoteCart'
@@ -183,6 +185,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   pageTitle = 'Tabela de Produtos',
   catalogType = 'telas',
 }) => {
+  const { user, tier, profileError } = useCustomerAuth()
   const isBateria = catalogType === 'baterias'
   const [products, setProducts] = useState<Product[]>([])
   const [filteredProducts, setFilteredProducts] = useState<Product[]>([])
@@ -210,6 +213,11 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   const [showSelectedOnly, setShowSelectedOnly] = useState<boolean>(false)
   const [aroFilter, setAroFilter] = useState<string>('')
   const [isQualityVideoOpen, setIsQualityVideoOpen] = useState<boolean>(false)
+
+  const pricedProducts = useMemo(() => priceProducts(products, Boolean(user), tier, codigo, codePriceMapping),
+    [products, user?.id, tier, codigo, codePriceMapping])
+  useEffect(() => { updateProductPrices(pricedProducts) }, [pricedProducts])
+  useEffect(() => { if (user) { setCodigo(''); localStorage.removeItem('appliedCode') } }, [user?.id])
 
   // Helper para normalizar as URLs do Instagram para exibição em iframe (embed)
   const getInstagramEmbedUrl = (url: string) => {
@@ -528,7 +536,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
 
   // Efeito para filtrar produtos quando as seleções mudarem
   useEffect(() => {
-    let filtered = products
+    let filtered = pricedProducts
     // Regra de visibilidade: só exibe produtos ativos ou últimas unidades
     filtered = filtered.filter((product) => {
       // Normaliza o valor do campo ativo para evitar problemas de espaços, acentos e maiúsculas/minúsculas
@@ -718,102 +726,12 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
       )
     }
 
-    // Aplicar código de preço, se existir
-    const normalizedCode = normalizeKey(codigo)
-    const ref = normalizedCode ? codePriceMapping[normalizedCode] : undefined
-    if (ref && filtered.length > 0) {
-      const headers = Object.keys(filtered[0].allColumns || {})
-
-      // 1) Referência percentual (ex.: "5%")
-      const percentMatch = ref.match(/^\s*(-?\d+(?:[\.,]\d+)?)\s*%\s*$/)
-      if (percentMatch) {
-        const percent = parseFloat(percentMatch[1].replace(',', '.'))
-
-        // Tentar uma coluna que contenha o percentual no nome (ex.: "Valor 5%")
-        const byHeader = findHeaderForRef(headers, ref)
-        if (byHeader) {
-          filtered = filtered.map((p) => {
-            const cell = (p.allColumns || {})[byHeader] || ''
-            const parsed = normalizeCurrencyToNumber(cell)
-            // Ajusta o valor via código, mas preserva o menor entre código e promoção
-            const codeValue = parsed !== null ? parsed : p.valor
-            const finalValue =
-              p.promocao && p.promocao > 0
-                ? Math.min(codeValue, p.promocao)
-                : codeValue
-            return { ...p, valor: finalValue }
-          })
-        } else {
-          // Fallback: aplica percentual sobre a coluna base de Valor
-          const priceHeaders = getPriceHeaders(headers)
-          const baseHeader =
-            priceHeaders[0] || findHeaderForRef(headers, 'valor')
-          if (baseHeader) {
-            const factor = 1 - percent / 100 // positivo = desconto
-            filtered = filtered.map((p) => {
-              const baseCell = (p.allColumns || {})[baseHeader] || ''
-              const baseParsed = normalizeCurrencyToNumber(baseCell)
-              if (baseParsed === null) return p
-              const codeValue = Math.max(0, baseParsed * factor)
-              const finalValue =
-                p.promocao && p.promocao > 0
-                  ? Math.min(codeValue, p.promocao)
-                  : codeValue
-              return { ...p, valor: finalValue }
-            })
-          }
-        }
-      } else {
-        // 2) Índice numérico relativo às colunas de preço (0, 1, 2, -1, -2)
-        const idx = parseInt(ref, 10)
-        const priceHeaders = getPriceHeaders(headers)
-        if (!Number.isNaN(idx) && priceHeaders.length > 0) {
-          const resolvedIndex = idx >= 0 ? idx : priceHeaders.length + idx
-          const headerToUse = priceHeaders[resolvedIndex] || priceHeaders[0]
-          filtered = filtered.map((p) => {
-            const cell = (p.allColumns || {})[headerToUse] || ''
-            const parsed = normalizeCurrencyToNumber(cell)
-            return { ...p, valor: parsed !== null ? parsed : p.valor }
-          })
-        } else {
-          // 3) Resolver por nome do cabeçalho (compatibilidade)
-          const headerToUse = findHeaderForRef(headers, ref)
-          if (headerToUse) {
-            filtered = filtered.map((p) => {
-              const cell = (p.allColumns || {})[headerToUse] || ''
-              const parsed = normalizeCurrencyToNumber(cell)
-              const codeValue = parsed !== null ? parsed : p.valor
-              const finalValue =
-                p.promocao && p.promocao > 0
-                  ? Math.min(codeValue, p.promocao)
-                  : codeValue
-              return { ...p, valor: finalValue }
-            })
-            filtered = filtered.map((p) => {
-              const cell = (p.allColumns || {})[headerToUse] || ''
-              const parsed = normalizeCurrencyToNumber(cell)
-              const codeValue = parsed !== null ? parsed : p.valor
-              const finalValue =
-                p.promocao && p.promocao > 0
-                  ? Math.min(codeValue, p.promocao)
-                  : codeValue
-              return { ...p, valor: finalValue }
-            })
-          }
-        }
-      }
-    }
-
     setFilteredProducts(filtered)
 
-    // Atualizar preços dos produtos no carrinho quando código for aplicado
-    if (cartItems.length > 0) {
-      updateProductPrices(filtered)
-    }
   }, [
     selectedBrands,
     selectedQualities,
-    products,
+    pricedProducts,
     searchTerm,
     showPromocaoOnly,
     showDestaqueOnly,
@@ -829,6 +747,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
 
   // Aviso quando um código válido for inserido e aplicado
   useEffect(() => {
+    if (user) return
     const normalized = normalizeKey(codigo)
     if (!normalized) {
       setLastNotifiedCode('')
@@ -846,7 +765,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
       // Salvar código aplicado no localStorage
       localStorage.setItem('appliedCode', codigo)
     }
-  }, [codigo, codePriceMapping])
+  }, [codigo, codePriceMapping, user?.id])
 
   // Função para tentar novamente com delay se houver muitas tentativas
   const handleRetry = () => {
@@ -1008,58 +927,6 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
 
   // Helpers (mantidos aqui para evitar dependência externa)
   const normalizeKey = (value: string) => deburr(value).toLowerCase().trim()
-  const normalizeHeader = (value: string) => deburr(value).toLowerCase().trim()
-  const normalizeCurrencyToNumber = (
-    input: string | undefined | null
-  ): number | null => {
-    if (!input || typeof input !== 'string') return null
-    const cleaned = input
-      .replace(/R\$/gi, '')
-      .replace(/[\s\u00A0]/g, '')
-      .replace(/[A-Za-z]/g, '')
-      .replace(/\./g, '')
-      .replace(',', '.')
-    const value = parseFloat(cleaned)
-    return Number.isFinite(value) ? value : null
-  }
-
-  const findHeaderForRef = (headers: string[], ref: string): string | null => {
-    if (!headers || headers.length === 0) return null
-    const nRef = normalizeKey(ref)
-
-    // 1) Correspondência exata pelo cabeçalho
-    const exact = headers.find((h) => normalizeHeader(h) === nRef)
-    if (exact) return exact
-
-    // 2) Cabeçalho que contenha 'valor' e o token da referência
-    const containsOnValor = headers.find((h) => {
-      const nh = normalizeHeader(h)
-      return nh.includes('valor') && nh.includes(nRef)
-    })
-    if (containsOnValor) return containsOnValor
-
-    // 3) Qualquer cabeçalho que contenha a referência
-    const anyContains = headers.find((h) => normalizeHeader(h).includes(nRef))
-    if (anyContains) return anyContains
-
-    return null
-  }
-
-  // Retorna a lista de cabeçalhos de preço, na ordem em que aparecem na planilha
-  const getPriceHeaders = (headers: string[]): string[] => {
-    const normalized = headers.map((h) => ({ h, n: normalizeHeader(h) }))
-    // Considera colunas que contenham a palavra "valor" (ou preço) como colunas de preço
-    const price = normalized
-      .filter(
-        (x) =>
-          x.n.includes('valor') ||
-          x.n.includes('preco') ||
-          x.n.includes('preço')
-      )
-      .map((x) => x.h)
-    return price
-  }
-
   // Itens selecionados com quantidade > 0
   const selectedMoreThanOne = cartItems.filter((ci) => ci.quantity > 0)
   const selectedMoreThanOneUnits = selectedMoreThanOne.reduce(
@@ -1069,6 +936,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
 
   return (
     <Layout>
+      {profileError && <p role="status" className="container-custom py-2 text-sm text-amber-700">{profileError}</p>}
       <div className="container-custom py-8 bg-background">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
@@ -1524,7 +1392,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
                       )}
                     </div>
                     {/* Badge de Desconto Ativo */}
-                    {codigo.trim() &&
+                    {!user && codigo.trim() &&
                       codePriceMapping[normalizeKey(codigo)] && (
                         <Badge
                           variant="outline"
@@ -1605,8 +1473,8 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
                       🏷️ Outlet
                     </Badge>
                     </>)}
-                    {/* Novo filtro: Código (estilo similar ao badge) */}
-                    <div
+                    {/* Contas cadastradas usam exclusivamente a tabela do CRM. */}
+                    {!user && <div
                       className={`
                         flex items-center gap-1.5 ml-2 min-w-0
                         text-[10px] md:text-xs
@@ -1655,7 +1523,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
                           <X className="h-4 w-4" />
                         </button>
                       )}
-                    </div>
+                    </div>}
                   </div>
                 </div>
               </div>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Layout from '../components/layout/Layout'
 import QuoteSummary from '../components/quote/QuoteSummary'
@@ -6,7 +6,9 @@ import { useCart } from '../context/CartContext'
 import { Button } from '@/components/ui/button'
 import { shareCompleteQuoteWithSavedQuote } from '../utils/pdf/exportFunctions'
 import { saveQuote } from '../services/quoteService'
-import { fetchProducts } from '../services/sheetService'
+import { priceProducts } from '../services/customerPricing'
+import { useCustomerAuth } from '../context/CustomerAuthContext'
+import { fetchCodePriceMapping, fetchProducts } from '../services/sheetService'
 import { Product, QuoteData } from '../types'
 import { useToast } from '@/hooks/use-toast'
 import { CheckCircle } from 'lucide-react'
@@ -25,33 +27,41 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   catalogPath = '/catalogo',
   thankYouPath = '/obrigado',
 }) => {
-  const { cartItems } = useCart()
+  const { cartItems, updateProductPrices } = useCart()
+  const { user, tier, loading: authLoading } = useCustomerAuth()
   const navigate = useNavigate()
   const [savedQuote, setSavedQuote] = useState<QuoteData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isSending, setIsSending] = useState(false)
+  const [saveError, setSaveError] = useState(false)
+  const [retrySave, setRetrySave] = useState(0)
   const [originalProducts, setOriginalProducts] = useState<Product[]>([])
   const [appliedCode, setAppliedCode] = useState<string>('')
-  const hasSaved = useRef(false)
   const { toast } = useToast()
 
   // Salvar orçamento no Supabase ao entrar na página
   useEffect(() => {
+    if (authLoading) return
+    let active = true
+    setIsLoading(true)
+    setSavedQuote(null)
+    setSaveError(false)
     const saveQuoteOnLoad = async () => {
-      console.log('[QuoteSummary] saveQuoteOnLoad called, cartItems:', cartItems.length, 'hasSaved:', hasSaved.current)
-      if (cartItems.length === 0 || hasSaved.current) {
-        console.log('[QuoteSummary] Skipping save - cartItems empty or already saved')
-        if (cartItems.length > 0 && hasSaved.current) {
-          setIsLoading(false)
-        }
-        return
-      }
+      if (!cartItems.length) return
 
       try {
-        hasSaved.current = true
-        console.log('[QuoteSummary] Calling saveQuote...')
-        const quote = await saveQuote(cartItems)
-        console.log('[QuoteSummary] Quote saved successfully:', quote.number, quote.id)
+        const [baseProducts, mapping] = await Promise.all([fetchProductsFn(), user ? Promise.resolve({}) : fetchCodePriceMapping()])
+        if (!active) return
+        const code = user ? '' : localStorage.getItem('appliedCode') || ''
+        const products = priceProducts(baseProducts, Boolean(user), tier, code, mapping)
+        const pricedItems = cartItems.map(item => {
+          const product = products.find(p => p.sku === item.product.sku)
+          if (!product) throw new Error('Produto indisponível. Volte ao catálogo para atualizar seu orçamento.')
+          return { ...item, product }
+        })
+        updateProductPrices(products)
+        const quote = await saveQuote(pricedItems)
+        if (!active) return
         setSavedQuote(quote)
         toast({
           title: (
@@ -72,20 +82,22 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
           className: "bg-white/40 backdrop-blur-xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] rounded-xl ring-1 ring-white/50",
         })
       } catch (error) {
+        if (!active) return
         console.error('[QuoteSummary] Error saving quote:', error)
-        hasSaved.current = false
+        setSaveError(true)
         toast({
           title: 'Erro ao salvar orçamento',
           description: 'Não foi possível salvar o orçamento. Tente novamente.',
           variant: 'destructive',
         })
       } finally {
-        setIsLoading(false)
+        if (active) setIsLoading(false)
       }
     }
 
-    saveQuoteOnLoad()
-  }, [cartItems])
+    void saveQuoteOnLoad()
+    return () => { active = false }
+  }, [authLoading, user?.id, tier, retrySave])
 
   // Carregar produtos originais para calcular desconto
   useEffect(() => {
@@ -118,7 +130,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
     if (!savedQuote) return
     try {
       setIsSending(true)
-      await shareCompleteQuoteWithSavedQuote(savedQuote, cartItems)
+      await shareCompleteQuoteWithSavedQuote(savedQuote, savedQuote.items)
       navigate(thankYouPath)
     } catch (error) {
       console.error('Erro ao compartilhar orçamento:', error)
@@ -134,7 +146,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
     return cartItems.reduce((sum, item) => {
       // Encontrar o produto original
       const originalProduct = originalProducts.find(
-        (p) => p.id === item.product.id
+        (p) => p.sku === item.product.sku
       )
       if (!originalProduct) return sum
 
@@ -152,7 +164,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
     return null // Will redirect via useEffect
   }
 
-  if (isLoading) {
+  if (authLoading || isLoading) {
     return (
       <Layout>
         <div className="container-custom py-8 text-center">
@@ -165,6 +177,10 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   return (
     <Layout>
       <div className="container-custom py-8 bg-background">
+        {saveError && <div role="alert" className="mb-4 text-red-600">
+          Não foi possível atualizar os preços e salvar. Volte ao catálogo ou tente novamente.
+          <Button variant="outline" onClick={() => setRetrySave(value => value + 1)}>Tentar novamente</Button>
+        </div>}
         <div className="mb-6 flex items-center justify-between gap-3">
           <Link to={catalogPath} className="text-accent hover:underline">
             ← Voltar ao catálogo
@@ -189,8 +205,8 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
         </div>
 
         <QuoteSummary
-          items={cartItems}
-          appliedCode={appliedCode}
+          items={savedQuote?.items || cartItems}
+          appliedCode={user ? '' : appliedCode}
           originalTotal={calculateOriginalTotal()}
         />
 
