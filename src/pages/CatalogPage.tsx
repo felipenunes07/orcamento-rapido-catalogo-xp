@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { useCustomerAuth } from '../context/CustomerAuthContext'
-import { priceProducts } from '../services/customerPricing'
+import { priceProducts, quoteSavings } from '../services/customerPricing'
 import Layout from '../components/layout/Layout'
 import ProductGrid from '../components/catalog/ProductGrid'
 import QuoteCart from '../components/quote/QuoteCart'
@@ -216,6 +216,14 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
 
   const pricedProducts = useMemo(() => priceProducts(products, Boolean(user), tier, codigo, codePriceMapping),
     [products, user?.id, tier, codigo, codePriceMapping])
+  const pricedBySku = useMemo(() => new Map(pricedProducts.map(product => [product.sku, product])), [pricedProducts])
+  const pricedCartItems = useMemo(() => cartItems.map(item => ({ ...item, product: pricedBySku.get(item.product.sku) ?? item.product })),
+    [cartItems, pricedBySku])
+  const visibleProducts = useMemo(() => filteredProducts.flatMap(({ sku }) => {
+    const product = pricedBySku.get(sku)
+    return product ? [product] : []
+  }), [filteredProducts, pricedBySku])
+  const tierSavings = user && tier < 5 ? quoteSavings(pricedCartItems, products)?.savings : undefined
   useEffect(() => { updateProductPrices(pricedProducts) }, [pricedProducts])
   useEffect(() => { if (user) { setCodigo(''); localStorage.removeItem('appliedCode') } }, [user?.id])
 
@@ -838,7 +846,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   // Nova função para selecionar 1 de cada modelo
   const handleSelectOneOfEachModel = () => {
     // Usar os produtos filtrados em vez de todos os produtos
-    const produtosFiltrados = filteredProducts
+    const produtosFiltrados = visibleProducts
 
     const modelosSelecionados = new Set<string>()
     const produtosAdicionados = new Set<string>()
@@ -952,7 +960,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => downloadCatalogExcel(codigo, filteredProducts)}
+              onClick={() => downloadCatalogExcel(codigo, visibleProducts)}
               className="flex items-center gap-1 bg-green-50 hover:bg-green-100 text-green-700 border-green-200 hover:border-green-300"
             >
               <FileSpreadsheet className="h-4 w-4" />
@@ -1638,7 +1646,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
               </Button>
             </div>
           </div>
-        ) : filteredProducts.length === 0 ? (
+        ) : visibleProducts.length === 0 ? (
           <div className="text-center py-12">
             <p>
               Nenhum produto encontrado
@@ -1661,7 +1669,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
         ) : (
           <div className="bg-background rounded-lg shadow-sm dark:border-gray-700">
             <ProductGrid
-              products={filteredProducts}
+              products={visibleProducts}
               cartItems={cartItems}
               onUpdateQuantity={updateQuantity}
               compactView={compactView}
@@ -1669,7 +1677,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
           </div>
         )}
 
-        <QuoteCart cartItems={cartItems} onClearCart={clearCart} checkoutPath={checkoutPath} />
+        <QuoteCart savings={tierSavings} cartItems={pricedCartItems} onClearCart={clearCart} checkoutPath={checkoutPath} />
 
         {/* Modal de Vídeo Explicativo de Qualidade VV (Lazy-Loaded) */}
         <Dialog open={isQualityVideoOpen} onOpenChange={setIsQualityVideoOpen}>

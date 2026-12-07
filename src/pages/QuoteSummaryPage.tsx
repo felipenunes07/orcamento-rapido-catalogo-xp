@@ -6,7 +6,7 @@ import { useCart } from '../context/CartContext'
 import { Button } from '@/components/ui/button'
 import { shareCompleteQuoteWithSavedQuote } from '../utils/pdf/exportFunctions'
 import { saveQuote } from '../services/quoteService'
-import { priceProducts } from '../services/customerPricing'
+import { priceProducts, quoteSavings } from '../services/customerPricing'
 import { useCustomerAuth } from '../context/CustomerAuthContext'
 import { fetchCodePriceMapping, fetchProducts } from '../services/sheetService'
 import { Product, QuoteData } from '../types'
@@ -36,7 +36,9 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   const [saveError, setSaveError] = useState(false)
   const [retrySave, setRetrySave] = useState(0)
   const [originalProducts, setOriginalProducts] = useState<Product[]>([])
-  const [appliedCode, setAppliedCode] = useState<string>('')
+  const [appliedCode, setAppliedCode] = useState('')
+  const pricingKey = `${user?.id ?? 'visitante'}:${tier}`
+  const [savedPricingKey, setSavedPricingKey] = useState('')
   const { toast } = useToast()
 
   // Salvar orçamento no Supabase ao entrar na página
@@ -50,9 +52,11 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
       if (!cartItems.length) return
 
       try {
-        const [baseProducts, mapping] = await Promise.all([fetchProductsFn(), user ? Promise.resolve({}) : fetchCodePriceMapping()])
-        if (!active) return
         const code = user ? '' : localStorage.getItem('appliedCode') || ''
+        const [baseProducts, mapping] = await Promise.all([fetchProductsFn(), code ? fetchCodePriceMapping() : Promise.resolve({})])
+        if (!active) return
+        setOriginalProducts(baseProducts)
+        setAppliedCode(code)
         const products = priceProducts(baseProducts, Boolean(user), tier, code, mapping)
         const pricedItems = cartItems.map(item => {
           const product = products.find(p => p.sku === item.product.sku)
@@ -63,6 +67,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
         const quote = await saveQuote(pricedItems)
         if (!active) return
         setSavedQuote(quote)
+        setSavedPricingKey(pricingKey)
         toast({
           title: (
             <div className="flex items-center gap-2">
@@ -99,26 +104,6 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
     return () => { active = false }
   }, [authLoading, user?.id, tier, retrySave])
 
-  // Carregar produtos originais para calcular desconto
-  useEffect(() => {
-    const loadOriginalProducts = async () => {
-      try {
-        const products = await fetchProductsFn()
-        setOriginalProducts(products)
-
-        // Verificar se há código aplicado no localStorage
-        const savedCode = localStorage.getItem('appliedCode')
-        if (savedCode) {
-          setAppliedCode(savedCode)
-        }
-      } catch (error) {
-        console.error('Error loading original products:', error)
-      }
-    }
-
-    loadOriginalProducts()
-  }, [])
-
   // Redirect to catalog if cart is empty
   useEffect(() => {
     if (cartItems.length === 0) {
@@ -127,7 +112,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   }, [cartItems, navigate, catalogPath])
 
   const handleShareWhatsApp = async () => {
-    if (!savedQuote) return
+    if (!savedQuote || savedPricingKey !== pricingKey) return
     try {
       setIsSending(true)
       await shareCompleteQuoteWithSavedQuote(savedQuote, savedQuote.items)
@@ -139,32 +124,11 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
     }
   }
 
-  // Calcular total original (sem desconto)
-  const calculateOriginalTotal = () => {
-    if (originalProducts.length === 0) return 0
-
-    return cartItems.reduce((sum, item) => {
-      // Encontrar o produto original
-      const originalProduct = originalProducts.find(
-        (p) => p.sku === item.product.sku
-      )
-      if (!originalProduct) return sum
-
-      // Usar o preço original (sem desconto aplicado)
-      const unitPrice =
-        originalProduct.promocao && originalProduct.promocao > 0
-          ? Math.min(originalProduct.valor, originalProduct.promocao)
-          : originalProduct.valor
-
-      return sum + unitPrice * item.quantity
-    }, 0)
-  }
-
   if (cartItems.length === 0) {
     return null // Will redirect via useEffect
   }
 
-  if (authLoading || isLoading) {
+  if (authLoading || isLoading || (savedQuote && savedPricingKey !== pricingKey)) {
     return (
       <Layout>
         <div className="container-custom py-8 text-center">
@@ -206,8 +170,8 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
 
         <QuoteSummary
           items={savedQuote?.items || cartItems}
-          appliedCode={user ? '' : appliedCode}
-          originalTotal={calculateOriginalTotal()}
+          comparison={savedQuote && (user ? tier < 5 : appliedCode) ? quoteSavings(savedQuote.items, originalProducts) : null}
+          discountLabel={user ? 'Desconto da sua tabela' : 'Desconto do código'}
         />
 
         <div className="mt-8 flex justify-center">

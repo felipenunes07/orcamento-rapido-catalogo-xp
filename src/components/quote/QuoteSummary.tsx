@@ -9,19 +9,18 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { formatCurrency } from '../../utils/formatters'
-import { Badge } from '@/components/ui/badge'
-import { CheckCircle } from 'lucide-react'
+import { quoteTotal } from '../../services/customerPricing'
 
 interface QuoteSummaryProps {
   items: CartItem[]
-  appliedCode?: string
-  originalTotal?: number
+  comparison: { standardTotal: number; savings: number } | null
+  discountLabel: string
 }
 
 const QuoteSummary: React.FC<QuoteSummaryProps> = ({
   items,
-  appliedCode,
-  originalTotal,
+  comparison,
+  discountLabel,
 }) => {
   const stripQualityFromModel = (modelo: string, qualidade?: string) => {
     if (!modelo) return ''
@@ -51,18 +50,7 @@ const QuoteSummary: React.FC<QuoteSummaryProps> = ({
 
     return name
   }
-  const subtotal = items.reduce((sum, item) => {
-    const unitPrice =
-      item.product.promocao && item.product.promocao > 0
-        ? Math.min(item.product.valor, item.product.promocao)
-        : item.product.valor
-    return sum + unitPrice * item.quantity
-  }, 0)
-
-  // Calcular desconto se código foi aplicado
-  const discountAmount =
-    originalTotal && originalTotal > subtotal ? originalTotal - subtotal : 0
-  const hasDiscount = discountAmount > 0
+  const subtotal = quoteTotal(items)
 
   return (
     <div className="bg-background rounded-lg p-4 shadow-sm">
@@ -172,17 +160,12 @@ const QuoteSummary: React.FC<QuoteSummaryProps> = ({
       </div>
 
       <div className="mt-4 text-right">
-        {/* Badge de desconto ativo */}
-        {hasDiscount && appliedCode && (
-          <div className="mb-3 flex justify-end">
-            <Badge
-              variant="outline"
-              className="flex items-center gap-1 bg-green-50 text-green-700 border-green-200 px-2 py-1 text-xs font-medium"
-            >
-              <CheckCircle className="h-3 w-3" />
-              Desconto aplicado: {formatCurrency(discountAmount)}
-            </Badge>
-          </div>
+        {comparison && comparison.savings > 0 && (
+          <dl className="mb-3 ml-auto grid max-w-xs grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-lg border p-3 text-sm tabular-nums">
+            <dt className="text-left text-muted-foreground">Total na tabela +5</dt><dd>{formatCurrency(comparison.standardTotal)}</dd>
+            <dt className="text-left font-semibold text-emerald-700 dark:text-emerald-400">{discountLabel}</dt>
+            <dd className="font-semibold text-emerald-700 dark:text-emerald-400">− {formatCurrency(comparison.savings)}</dd>
+          </dl>
         )}
 
         <div className="text-lg font-bold">

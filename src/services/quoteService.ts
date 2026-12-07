@@ -3,6 +3,7 @@ import { CartItem, QuoteData } from '../types';
 import { formatCurrency } from '../utils/formatters';
 import { supabase } from "@/integrations/supabase/client";
 import * as XLSX from 'xlsx';
+import { quoteTotal } from './customerPricing';
 
 // Local storage key to store quotes
 const QUOTES_STORAGE_KEY = 'quotes_database';
@@ -127,12 +128,7 @@ export const saveQuote = async (items: CartItem[]): Promise<QuoteData> => {
     const quoteNumber = await getNextQuoteNumber();
     
     // Calculate total
-    const total = items.reduce((sum, item) => {
-      const unitPrice = item.product.promocao && item.product.promocao > 0
-        ? Math.min(item.product.valor, item.product.promocao)
-        : item.product.valor
-      return sum + unitPrice * item.quantity
-    }, 0);
+    const total = quoteTotal(items);
 
     // Create the quote object
     const excelFilename = `orcamento-${quoteNumber}.xlsx`;
@@ -154,7 +150,7 @@ export const saveQuote = async (items: CartItem[]): Promise<QuoteData> => {
       .from('orcamentos')
       .insert({
         numero: quoteNumber,
-        items: items,
+        items: items.map(({ product, quantity }) => ({ product: { ...product }, quantity })),
         total: total,
         excel_filename: excelFilename,
         excel_link: excelLink
@@ -186,12 +182,7 @@ export const saveQuote = async (items: CartItem[]): Promise<QuoteData> => {
       id: crypto.randomUUID(),
       number: quoteNumber,
       items,
-      total: items.reduce((sum, item) => {
-        const unitPrice = item.product.promocao && item.product.promocao > 0
-          ? Math.min(item.product.valor, item.product.promocao)
-          : item.product.valor
-        return sum + unitPrice * item.quantity
-      }, 0),
+      total: quoteTotal(items),
       date: new Date().toISOString(),
       excelFilename: `orcamento-${quoteNumber}.xlsx`
     };

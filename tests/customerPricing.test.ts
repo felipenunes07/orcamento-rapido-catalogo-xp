@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { applyCustomerTier, priceProducts, normalizePhone, effectiveTier } from '../src/services/customerPricing.ts'
 
 const products = [{ id: 'a', sku: '1', modelo: 'Tela', cor: 'Preto', qualidade: 'ORI', valor: 15,
-  promocao: 10, allColumns: { '1': 'R$ 11,00', '2': 'R$ 12,00', '3': 'R$ 13,00', '4': 'R$ 14,00' } },
+  allColumns: { '1': 'R$ 11,00', '2': 'R$ 12,00', '3': 'R$ 13,00', '4': 'R$ 14,00' } },
 { id: 'b', sku: '2', modelo: 'Bateria', cor: '-', qualidade: 'BATERIA', valor: 61, allColumns: { '1': '', '4': '' } }]
 
 test('visitantes e novos cadastros usam mais 5 e conservam preços originais', () => {
@@ -15,7 +15,6 @@ test('todas as tabelas do CRM usam a coluna exata e não alteram o catálogo bas
   for (const tier of [1, 2, 3, 4] as const) {
     const result = applyCustomerTier(products, tier)
     assert.equal(result[0].valor, 10 + tier)
-    assert.equal(result[0].promocao, 10)
     assert.equal(result[1].valor, 61)
   }
   assert.equal(products[0].valor, 15)
@@ -36,4 +35,9 @@ test('telefone brasileiro aceita DDD e país sem duplicar +55', () => {
   assert.equal(normalizePhone('+55 11 99999-9999'), '+5511999999999')
   assert.equal(normalizePhone('(55) 99999-9999'), '+5555999999999')
   assert.throws(() => normalizePhone('1234'))
+})
+
+test('a tabela do CRM nunca reduz o preço de uma peça em promoção', () => {
+  const onSale = { ...products[0], promocao: 13 }
+  assert.deepEqual(applyCustomerTier([onSale], 1), [onSale])
 })

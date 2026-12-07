@@ -15,7 +15,7 @@ Novas contas começam no **Mais 5**. A equipe identifica o cadastro no CRM, vinc
 ## Preços e sessão
 
 - Mais 5 conserva o preço normal. Mais 1..4 usa o cabeçalho numérico correspondente da planilha. Não é um desconto percentual nem uma subtração fixa.
-- Coluna vazia, inválida, zerada ou ausente conserva o preço normal do item. Isso inclui baterias sem tabela diferenciada. Promoções continuam usando o menor valor aplicável.
+- Coluna vazia, inválida, zerada ou ausente conserva o preço normal do item. Isso inclui baterias sem tabela diferenciada. Peças com promoção ficam no preço promocional do catálogo, sem redução adicional da tabela do CRM. A economia no carrinho e no resumo compara os mesmos itens e quantidades com a tabela Mais 5, considerando as promoções nos dois totais.
 - Para contas logadas, a tabela do banco tem prioridade sobre qualquer código antigo. Visitantes mantêm o uso anterior dos códigos; sem código, o padrão é Mais 5.
 - O catálogo consulta a configuração a cada 30 segundos e ao voltar à janela. A atualização alcança todos os itens do carrinho, inclusive os ocultos pelos filtros. O resumo consulta os produtos novamente antes de salvar. Produtos são reencontrados pelo SKU, pois o número da linha da planilha pode mudar.
 - A sessão é persistida e renovada pelo Supabase no mesmo navegador. Sair, limpar dados do navegador, navegar em modo privado ou revogar a sessão pode exigir novo login. Não configurar prazo absoluto/inatividade no projeto se a intenção é manter o acesso contínuo.
@@ -27,4 +27,4 @@ Novas contas começam no **Mais 5**. A equipe identifica o cadastro no CRM, vinc
 
 Execute `npm test` com Node 24+ e `npm run build`. Em um banco de teste com a migração aplicada, execute `supabase/tests/catalog_customers.sql`; as inserções de teste são revertidas ao final. O teste SQL cobre isolamento entre contas, escrita proibida, tabela padrão, auditoria e confirmação de identidade.
 
-Validação desta entrega: build de produção, testes de preço, teste SQL em PostgreSQL embarcado (PGlite) e navegação automatizada com APIs simuladas. O teste de tipos isolado apresenta quatro erros que também ocorrem no código original: títulos JSX do toast, conversão dos itens para Json e exportação ausente `shareViaWhatsApp`. Envio real de e-mail/SMS, políticas de sessão do projeto e integração em produção precisam ser verificados após a ativação; a sessão conectada não tem acesso ao projeto Supabase do catálogo.
+Validação desta entrega: build de produção, testes de preço, teste SQL em PostgreSQL embarcado (PGlite) e navegação automatizada com APIs simuladas. A checagem de tipos é executada com `npx tsc --noEmit -p tsconfig.app.json`. Envio real de e-mail/SMS, políticas de sessão do projeto e integração em produção precisam ser verificados após a ativação; a sessão conectada não tem acesso ao projeto Supabase do catálogo.

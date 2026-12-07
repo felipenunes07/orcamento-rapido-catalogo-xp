@@ -1,4 +1,4 @@
-import type { Product } from '../types'
+import type { CartItem, Product } from '../types'
 
 export type PriceTier = 1 | 2 | 3 | 4 | 5
 
@@ -6,6 +6,7 @@ export type PriceTier = 1 | 2 | 3 | 4 | 5
 export function applyCustomerTier(products: Product[], tier: PriceTier): Product[] {
   if (tier === 5) return products
   return products.map(product => {
+    if (product.promocao && product.promocao > 0) return product
     const columns = product.allColumns || {}
     const header = Object.keys(columns).find(key =>
       key.trim().toLowerCase().replace(/\s+/g, '') === String(tier) ||
@@ -13,7 +14,7 @@ export function applyCustomerTier(products: Product[], tier: PriceTier): Product
     const cell = header ? columns[header] : ''
     const value = cell ? Number(cell.replace(/R\$/gi, '').replace(/\s/g, '').replace(/\./g, '').replace(',', '.')) : NaN
     // Baterias e produtos sem coluna diferenciada conservam o preço normal.
-    if (!Number.isFinite(value) || value <= 0) return product
+    if (!Number.isFinite(value) || value <= 0 || value >= product.valor) return product
     return { ...product, valor: value }
   })
 }
@@ -48,6 +49,26 @@ export function priceProducts(products: Product[], authenticated: boolean, tier:
   if (authenticated) return applyCustomerTier(products, tier)
   const key = code.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim()
   return applyPriceReference(products, mapping[key])
+}
+
+export function quoteTotal(items: CartItem[]): number {
+  const totalCents = items.reduce((sum, { product, quantity }) => {
+    const unitPrice = product.promocao && product.promocao > 0 ? Math.min(product.valor, product.promocao) : product.valor
+    return sum + Math.round(unitPrice * 100) * quantity
+  }, 0)
+  return totalCents / 100
+}
+
+export function quoteSavings(items: CartItem[], standardProducts: Product[]) {
+  const bySku = new Map(standardProducts.map(product => [product.sku, product]))
+  const standardItems = items.flatMap(item => {
+    const product = bySku.get(item.product.sku)
+    return product ? [{ ...item, product }] : []
+  })
+  if (standardItems.length !== items.length) return null
+  const standardTotal = quoteTotal(standardItems)
+  const savings = Math.max(0, Math.round((standardTotal - quoteTotal(items)) * 100) / 100)
+  return { standardTotal, savings }
 }
 
 export function normalizePhone(value: string): string {
