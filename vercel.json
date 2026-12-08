@@ -1,5 +1,5 @@
 {
-  "buildCommand": "npm run build",
+  "buildCommand": "VITE_CATALOG_ACCOUNTS_ENABLED=${VITE_CATALOG_ACCOUNTS_ENABLED:-true} npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
   "rewrites": [

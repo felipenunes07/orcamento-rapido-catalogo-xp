@@ -9,7 +9,7 @@ Apenas contas criadas pelo catálogo entram neste painel. Novas contas começam 
 1. Aplicar as migrações de cadastro e senha no projeto **gxvxgpwdgkeskttasrfz**, do catálogo.
 2. Publicar a função `catalog-password` nesse projeto. Ela usa as chaves de servidor do ambiente das Edge Functions e valida o token de cliente ao devolver o próprio perfil. A origem web permitida é a URL de produção do catálogo.
 3. Publicar o CRM. O backend reutiliza a conexão existente quando está no mesmo projeto. Para outro projeto CRM, configurar `CATALOG_SUPABASE_URL` e `CATALOG_SUPABASE_SERVICE_ROLE_KEY` exclusivamente no servidor.
-4. Após verificar o cadastro por e-mail e telefone e os perfis no CRM, definir `VITE_CATALOG_ACCOUNTS_ENABLED=true` no deploy do catálogo.
+4. O build na Vercel habilita o botão de conta. A variável `VITE_CATALOG_ACCOUNTS_ENABLED=false` no ambiente da Vercel permite pausar a interface no próximo deploy.
 
 ## Preços e sessão
 
