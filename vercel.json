@@ -2,7 +2,14 @@
   "buildCommand": "VITE_CATALOG_ACCOUNTS_ENABLED=${VITE_CATALOG_ACCOUNTS_ENABLED:-true} npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
+  "headers": [
+    { "source": "/api/catalog-auth/(.*)", "headers": [{ "key": "Cache-Control", "value": "no-store" }] }
+  ],
   "rewrites": [
+    { "source": "/api/catalog-auth/functions/v1/catalog-password", "destination": "https://gxvxgpwdgkeskttasrfz.supabase.co/functions/v1/catalog-password" },
+    { "source": "/api/catalog-auth/auth/v1/user", "destination": "https://gxvxgpwdgkeskttasrfz.supabase.co/auth/v1/user" },
+    { "source": "/api/catalog-auth/auth/v1/token", "destination": "https://gxvxgpwdgkeskttasrfz.supabase.co/auth/v1/token" },
+    { "source": "/api/catalog-auth/auth/v1/logout", "destination": "https://gxvxgpwdgkeskttasrfz.supabase.co/auth/v1/logout" },
     { "source": "/api/catalog-account/profile", "destination": "https://xpcrm-crm-backend.f0dgeg.easypanel.host/api/catalog-account/profile" },
     { "source": "/api/catalog-account/orders", "destination": "https://xpcrm-crm-backend.f0dgeg.easypanel.host/api/catalog-account/orders" },
     { "source": "/(.*)", "destination": "/index.html" }
