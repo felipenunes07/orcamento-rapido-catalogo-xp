@@ -32,7 +32,7 @@ async function fetchProductsFromSheet(
     // Using the public export CSV approach which doesn't require API key
     console.log('Buscando dados de:', requestUrl)
 
-    const response = await fetch(requestUrl)
+    const response = await fetch(requestUrl, { cache: 'no-store' })
 
     if (!response.ok) {
       throw new Error(
@@ -99,7 +99,7 @@ export async function fetchCodePriceMapping(): Promise<Record<string, string>> {
   const requestUrl = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=out:csv&sheet=${CODE_PRICE_SHEET_NAME}`
   console.log('Buscando mapeamento de código/preço em:', requestUrl)
 
-  const response = await fetch(requestUrl)
+  const response = await fetch(requestUrl, { cache: 'no-store' })
   if (!response.ok) {
     throw new Error(
       `Falha ao buscar CODIGOPREÇO: ${response.status} ${response.statusText}`

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Layout from '../components/layout/Layout'
 import QuoteSummary from '../components/quote/QuoteSummary'
@@ -6,7 +6,7 @@ import { useCart } from '../context/CartContext'
 import { Button } from '@/components/ui/button'
 import { shareCompleteQuoteWithSavedQuote } from '../utils/pdf/exportFunctions'
 import { saveQuote } from '../services/quoteService'
-import { priceProducts, quoteSavings } from '../services/customerPricing'
+import { priceProducts, quoteSavings, unitPrice } from '../services/customerPricing'
 import { useCustomerAuth } from '../context/CustomerAuthContext'
 import { fetchCodePriceMapping, fetchProducts, isCatalogProductActive } from '../services/sheetService'
 import { Product, QuoteData } from '../types'
@@ -42,6 +42,19 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   const pricingKey = `${user?.id ?? 'visitante'}:${tier}`
   const [savedPricingKey, setSavedPricingKey] = useState('')
   const { toast } = useToast()
+  const activeQuote = useRef<QuoteData | null>(null)
+
+  useEffect(() => {
+    activeQuote.current = savedPricingKey === pricingKey ? savedQuote : null
+    return () => { activeQuote.current = null }
+  }, [pricingKey, savedPricingKey, savedQuote])
+
+  const loadQuotePrices = async () => {
+    const code = user ? '' : localStorage.getItem('appliedCode') || ''
+    const [baseProducts, mapping] = await Promise.all([fetchProductsFn(), code ? fetchCodePriceMapping() : Promise.resolve({})])
+    const products = priceProducts(baseProducts.filter(isCatalogProductActive), Boolean(user), tier, code, mapping)
+    return { baseProducts, code, products, bySku: new Map(products.map(product => [product.sku, product])) }
+  }
 
   // Salvar orçamento no Supabase ao entrar na página
   useEffect(() => {
@@ -55,13 +68,10 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
       if (!cartItems.length) return
 
       try {
-        const code = user ? '' : localStorage.getItem('appliedCode') || ''
-        const [baseProducts, mapping] = await Promise.all([fetchProductsFn(), code ? fetchCodePriceMapping() : Promise.resolve({})])
+        const { baseProducts, code, products, bySku } = await loadQuotePrices()
         if (!active) return
         setOriginalProducts(baseProducts)
         setAppliedCode(code)
-        const products = priceProducts(baseProducts.filter(isCatalogProductActive), Boolean(user), tier, code, mapping)
-        const bySku = new Map(products.map(product => [product.sku, product]))
         const missing = cartItems.filter(item => !bySku.has(item.product.sku))
         if (missing.length) {
           setUnavailable(missing.map(item => item.product.id))
@@ -121,11 +131,31 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
     try {
       setIsSending(true)
       const recentlyChecked = shareReady?.quote === savedQuote && shareReady.until > Date.now()
-      if (user && !recentlyChecked) {
-        if (await checkPriceTier() !== tier) {
+      if (!recentlyChecked) {
+        if (user && await checkPriceTier() !== tier) {
           toast({ title: 'Sua tabela foi atualizada', description: 'Confira o novo total antes de enviar.' })
           return
         }
+        const { baseProducts, bySku, code } = await loadQuotePrices()
+        if (activeQuote.current !== savedQuote) return
+        const missing = cartItems.filter(item => !bySku.has(item.product.sku))
+        if (missing.length) {
+          setShareReady(null)
+          setSavedQuote(null)
+          setUnavailable(missing.map(item => item.product.id))
+          return
+        }
+        if (code !== appliedCode || savedQuote.items.some(item => {
+          const current = bySku.get(item.product.sku)
+          return !current || unitPrice(current) !== unitPrice(item.product)
+        })) {
+          setShareReady(null)
+          setSavedQuote(null)
+          setRetrySave(value => value + 1)
+          toast({ title: 'Os preços do catálogo foram atualizados', description: 'Confira o novo total antes de enviar.' })
+          return
+        }
+        setOriginalProducts(baseProducts)
         // Alguns navegadores exigem um novo gesto após uma consulta à rede.
         if (!navigator.userActivation?.isActive) {
           setShareReady({ quote: savedQuote, until: Date.now() + 10_000 })
