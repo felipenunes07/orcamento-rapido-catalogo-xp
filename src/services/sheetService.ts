@@ -69,7 +69,7 @@ export function parseCatalogCsv(csvText: string, idPrefix = 'product'): Product[
   const namedBase = normalized.findIndex(header => ['valor', 'preco', 'valor +5', 'preco +5', 'mais 5', '+5'].includes(header))
   const baseIndex = namedBase >= 0 ? namedBase : knownLayout && !headers[4] ? 4 : -1
   if (skuIndex < 0 || modelIndex < 0 || baseIndex < 0) {
-    throw new Error('A planilha do catálogo não contém a coluna de preço padrão +5.')
+    throw new Error('Não foi possível carregar os preços do catálogo.')
   }
   const namedPromo = normalized.findIndex(header => ['promocao', 'promo', 'parceiro', 'preco parceiro', 'preco de parceiro'].includes(header))
   const promoIndex = namedPromo >= 0 ? namedPromo : knownLayout && !headers[7] ? 7 : -1

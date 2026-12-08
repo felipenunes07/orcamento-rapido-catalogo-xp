@@ -154,7 +154,7 @@ const QuoteSummary: React.FC<QuoteSummaryProps> = ({
       <div className="mt-4 text-right">
         {comparison && comparison.savings > 0 && (
           <dl className="mb-3 ml-auto grid max-w-xs grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-lg border p-3 text-sm tabular-nums">
-            <dt className="text-left text-muted-foreground">Total na tabela +5</dt><dd>{formatCurrency(comparison.standardTotal)}</dd>
+            <dt className="text-left text-muted-foreground">Total antes do desconto</dt><dd>{formatCurrency(comparison.standardTotal)}</dd>
             <dt className="text-left font-semibold text-emerald-700 dark:text-emerald-400">{discountLabel}</dt>
             <dd className="font-semibold text-emerald-700 dark:text-emerald-400">− {formatCurrency(comparison.savings)}</dd>
           </dl>

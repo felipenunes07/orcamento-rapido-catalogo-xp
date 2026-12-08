@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { ChevronDown, CircleAlert, Eye, EyeOff, LogOut, Mail, Smartphone, Tag, UserRound } from 'lucide-react'
+import { ChevronDown, CircleAlert, Eye, EyeOff, LogOut, Mail, Smartphone, UserRound } from 'lucide-react'
 import { catalogAuth, catalogPasswordRequest } from '@/integrations/supabase/client'
 import { useCustomerAuth } from '@/context/CustomerAuthContext'
 import { useToast } from '@/hooks/use-toast'
@@ -105,10 +105,10 @@ export default function CustomerAccount() {
         <DialogTitle className="text-2xl leading-tight tracking-tight">{title}</DialogTitle>
         <DialogDescription>
           {user
-            ? profile?.full_name || 'Pedidos e tabela de preços.'
+            ? profile?.full_name || 'Seus dados e pedidos.'
             : isSignup
               ? 'Use seu e-mail ou telefone e escolha uma senha.'
-              : 'O login é opcional. Entre para consultar sua tabela e seus pedidos.'}
+              : 'O login é opcional. Entre para consultar seus pedidos.'}
         </DialogDescription>
       </DialogHeader>
       <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6">
@@ -124,14 +124,7 @@ export default function CustomerAccount() {
               <p className="text-xs font-medium text-muted-foreground">Contato cadastrado</p>
               <p className="break-all text-sm font-medium">{profile.email || profile.phone}</p>
             </div>
-            <div className="flex items-center gap-3 rounded-2xl border border-blue-100 bg-blue-50 p-4 dark:border-slate-700 dark:bg-slate-900">
-              <Tag className="h-5 w-5 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden="true" />
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">{profile.pricing_source === 'loyalty' ? 'Tabela de fidelidade' : 'Sua tabela de preços'}</p>
-                <p className="font-semibold">Tabela +{profile.price_tier}</p>
-              </div>
-            </div>
-            {!profile.customer_code && <p className="text-sm text-muted-foreground">Avise a equipe XP para vincular seu cadastro e liberar sua condição comercial.</p>}
+            {!profile.customer_code && <p className="text-sm text-muted-foreground">Já comprou na XP? Avise a equipe para vincular seus pedidos a esta conta.</p>}
           </>}
           {profileError && <p role="status" className="text-sm text-muted-foreground">{profileError}</p>}
           {errorMessage}

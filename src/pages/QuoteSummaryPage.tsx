@@ -133,7 +133,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
       const recentlyChecked = shareReady?.quote === savedQuote && shareReady.until > Date.now()
       if (!recentlyChecked) {
         if (user && await checkPriceTier() !== tier) {
-          toast({ title: 'Sua tabela foi atualizada', description: 'Confira o novo total antes de enviar.' })
+          toast({ title: 'Os preços foram atualizados', description: 'Confira o novo total antes de enviar.' })
           return
         }
         const { baseProducts, bySku, code } = await loadQuotePrices()
@@ -228,7 +228,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
           <QuoteSummary
             items={savedQuote.items}
             comparison={(user ? tier < 5 : appliedCode) ? quoteSavings(savedQuote.items, originalProducts) : null}
-            discountLabel={user ? 'Desconto da sua tabela' : 'Desconto do código'}
+            discountLabel={user ? 'Seu desconto' : 'Desconto do código'}
           />
         </>}
 
