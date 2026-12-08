@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/sonner'
+import CustomerRecentOrders from './CustomerRecentOrders'
 
 const inputClass = 'h-11 rounded-xl border-slate-300 bg-background px-3 text-base dark:border-slate-600'
 const labelClass = 'block space-y-1.5 text-sm font-medium'
@@ -21,6 +22,7 @@ export default function CustomerAccount() {
   const [busy, setBusy] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const [accountView, setAccountView] = useState<'summary' | 'orders'>('summary')
   const [error, setError] = useState('')
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -68,17 +70,24 @@ export default function CustomerAccount() {
 
   const isSignup = mode === 'signup'
   const accountLabel = user ? 'Minha conta' : 'Entrar / cadastrar'
-  const title = user ? 'Minha conta' : isSignup ? 'Criar cadastro' : 'Entrar no Orçamento Fácil'
+  const title = user ? 'Minha conta' : isSignup ? 'Crie sua conta' : 'Acesse sua conta'
   const errorMessage = error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
     <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
     {error}
   </p>
 
-  return <Dialog open={open} onOpenChange={setOpen}>
+  return <Dialog open={open} onOpenChange={next => {
+    setOpen(next)
+    if (!next) {
+      setShowPassword(false)
+      setAccountView('summary')
+    }
+  }}>
     <DialogTrigger asChild>
       <Button
         size="sm"
-        className="h-11 gap-2 rounded-full bg-blue-700 px-3.5 font-semibold text-white hover:bg-blue-800 dark:bg-blue-500 dark:text-slate-950 dark:hover:bg-blue-400"
+        variant="outline"
+        className="h-11 gap-2 rounded-xl border-blue-200 bg-blue-50/80 px-3.5 font-semibold text-blue-950 hover:bg-blue-100 hover:text-blue-950 dark:border-slate-600 dark:bg-slate-800 dark:text-blue-100 dark:hover:bg-slate-700"
         aria-label={accountLabel}
         disabled={loading}
         onClick={() => {
@@ -91,30 +100,33 @@ export default function CustomerAccount() {
       </Button>
     </DialogTrigger>
     <DialogContent className="flex max-h-[92dvh] w-full max-w-[29rem] flex-col gap-0 overflow-hidden border-slate-200 p-0 shadow-2xl dark:border-slate-700 max-sm:bottom-0 max-sm:top-auto max-sm:translate-y-0 max-sm:rounded-t-3xl max-sm:data-[state=open]:slide-in-from-bottom-8 max-sm:data-[state=open]:slide-in-from-left-0 max-sm:data-[state=closed]:slide-out-to-bottom-8 max-sm:data-[state=closed]:slide-out-to-left-0 sm:w-[calc(100%-2rem)] sm:rounded-3xl [&>button]:right-3 [&>button]:top-3 [&>button]:grid [&>button]:h-11 [&>button]:w-11 [&>button]:place-items-center [&>button]:rounded-full">
-      <DialogHeader className="shrink-0 space-y-1.5 border-b border-blue-100 bg-blue-50 px-5 py-5 pr-12 text-left dark:border-slate-700 dark:bg-slate-900 sm:px-6 sm:pr-12">
-        <span className="mb-1 grid h-9 w-9 place-items-center rounded-xl bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200">
-          <UserRound className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <DialogTitle className="text-xl leading-tight sm:text-2xl">{title}</DialogTitle>
+      <DialogHeader className="shrink-0 space-y-1.5 border-b border-border px-5 py-5 pr-14 text-left sm:px-6 sm:pr-14">
+        <DialogTitle className="text-2xl leading-tight tracking-tight">{title}</DialogTitle>
         <DialogDescription>
           {user
-            ? 'Consulte o contato cadastrado e a tabela ativa para sua conta.'
+            ? profile?.full_name || 'Pedidos e tabela de preços.'
             : isSignup
-              ? 'Escolha um contato e crie sua senha.'
-              : 'Entre com o contato que você usou no cadastro.'}
+              ? 'Use seu e-mail ou telefone e escolha uma senha.'
+              : 'Entre para consultar sua tabela e seus pedidos.'}
         </DialogDescription>
       </DialogHeader>
       <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6">
         {user ? <div className="space-y-4">
+          <div className="flex gap-5 border-b border-border" role="group" aria-label="Minha conta">
+            <button type="button" aria-pressed={accountView === 'summary'} onClick={() => setAccountView('summary')} className="min-h-11 border-b-2 border-transparent text-sm font-medium text-muted-foreground aria-pressed:border-blue-700 aria-pressed:text-blue-800 dark:aria-pressed:border-blue-300 dark:aria-pressed:text-blue-200">Visão geral</button>
+            <button type="button" aria-pressed={accountView === 'orders'} onClick={() => setAccountView('orders')} className="min-h-11 border-b-2 border-transparent text-sm font-medium text-muted-foreground aria-pressed:border-blue-700 aria-pressed:text-blue-800 dark:aria-pressed:border-blue-300 dark:aria-pressed:text-blue-200">Pedidos recentes</button>
+          </div>
+          {accountView === 'orders' ? <CustomerRecentOrders key={user.id + ':' + (profile?.account_version || profile?.customer_code || '')}
+            accountId={user.id} profile={profile} /> : <>
           {profile && <>
             <div>
-              <p className="break-words text-lg font-semibold">{profile.full_name}</p>
-              <p className="break-all text-sm text-muted-foreground">{profile.email || profile.phone}</p>
+              <p className="text-xs font-medium text-muted-foreground">Contato cadastrado</p>
+              <p className="break-all text-sm font-medium">{profile.email || profile.phone}</p>
             </div>
             <div className="flex items-center gap-3 rounded-2xl border border-blue-100 bg-blue-50 p-4 dark:border-slate-700 dark:bg-slate-900">
               <Tag className="h-5 w-5 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden="true" />
               <div>
-                <p className="text-xs font-medium text-muted-foreground">Sua tabela de preços</p>
+                <p className="text-xs font-medium text-muted-foreground">{profile.pricing_source === 'loyalty' ? 'Tabela de fidelidade' : 'Sua tabela de preços'}</p>
                 <p className="font-semibold">Tabela +{profile.price_tier}</p>
               </div>
             </div>
@@ -126,7 +138,12 @@ export default function CustomerAccount() {
             <LogOut className="h-4 w-4" aria-hidden="true" />
             Sair desta conta
           </Button>
+          </>}
         </div> : <>
+          <div className="flex gap-5 border-b border-border" role="group" aria-label="Entrar ou criar conta">
+            <button type="button" disabled={busy} aria-pressed={!isSignup} onClick={() => changeMode('login')} className="min-h-11 border-b-2 border-transparent text-sm font-medium text-muted-foreground aria-pressed:border-blue-700 aria-pressed:text-blue-800 dark:aria-pressed:border-blue-300 dark:aria-pressed:text-blue-200">Já tenho conta</button>
+            <button type="button" disabled={busy} aria-pressed={isSignup} onClick={() => changeMode('signup')} className="min-h-11 border-b-2 border-transparent text-sm font-medium text-muted-foreground aria-pressed:border-blue-700 aria-pressed:text-blue-800 dark:aria-pressed:border-blue-300 dark:aria-pressed:text-blue-200">Criar conta</button>
+          </div>
           <form onSubmit={submit} className="space-y-4">
             <div role="group" aria-label="Forma de acesso" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
               <Button
@@ -196,12 +213,7 @@ export default function CustomerAccount() {
             {errorMessage}
             <Button className={primaryClass} disabled={busy}>{busy ? 'Aguarde…' : isSignup ? 'Criar cadastro' : 'Entrar'}</Button>
           </form>
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-border pt-2">
-            <Button type="button" variant="link" className="px-1 text-blue-800 dark:text-blue-300" disabled={busy} onClick={() => changeMode(isSignup ? 'login' : 'signup')}>
-              {isSignup ? 'Já tenho cadastro' : 'Criar cadastro'}
-            </Button>
-            <Button type="button" variant="link" className="px-1 text-muted-foreground" disabled={busy} onClick={() => setOpen(false)}>Continuar sem entrar</Button>
-          </div>
+          <Button type="button" variant="ghost" className="h-11 w-full rounded-xl text-muted-foreground" disabled={busy} onClick={() => setOpen(false)}>Continuar como visitante</Button>
         </>}
       </div>
     </DialogContent>

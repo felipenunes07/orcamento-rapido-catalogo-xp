@@ -1,24 +1,25 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
-import { catalogAuth, catalogPasswordRequest } from '@/integrations/supabase/client'
-import type { Tables } from '@/integrations/supabase/types'
+import { catalogAuth } from '@/integrations/supabase/client'
 import { effectiveTier } from '@/services/customerPricing'
+import { getCatalogProfile, type CatalogProfile } from '@/services/catalogAccount'
 
 export const customerAccountsEnabled = import.meta.env.VITE_CATALOG_ACCOUNTS_ENABLED === 'true'
-type Profile = Pick<Tables<'catalog_customers'>, 'id' | 'full_name' | 'email' | 'phone' | 'price_tier' | 'customer_code'>
 
 const CustomerAuthContext = createContext<{
   user: User | null
-  profile: Profile | null
+  profile: CatalogProfile | null
   loading: boolean
   profileError: string
   tier: ReturnType<typeof effectiveTier>
   signOut: () => Promise<void>
+  checkPriceTier: () => Promise<ReturnType<typeof effectiveTier>>
 } | null>(null)
 
 export function CustomerAuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
-  const [profile, setProfile] = useState<Profile | null>(null)
+  const [profile, setProfile] = useState<CatalogProfile | null>(null)
+  const pricingRequest = useRef(0)
   const [loading, setLoading] = useState(customerAccountsEnabled)
   const [profileError, setProfileError] = useState('')
 
@@ -48,16 +49,14 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     let request: AbortController | undefined
     const refresh = async () => {
       if (request) return
+      const version = ++pricingRequest.current
       const controller = new AbortController()
       request = controller
       const timeout = window.setTimeout(() => controller.abort(), 8_000)
-      const data = await catalogAuth.auth.getSession().then(({ data }) => {
-        if (!data.session || data.session.user.id !== user.id) return null
-        return catalogPasswordRequest<Profile>({ action: 'profile' }, { token: data.session.access_token, signal: controller.signal })
-      }).catch(() => null)
+      const data = await getCatalogProfile(user.id, controller.signal).catch(() => null)
       window.clearTimeout(timeout)
       request = undefined
-      if (!active) return
+      if (!active || version !== pricingRequest.current) return
       if (!data) {
         setProfile(null)
         setProfileError('Não foi possível consultar sua tabela. Usando os preços padrão até reconectar.')
@@ -75,9 +74,21 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     setUser(null); setProfile(null)
     localStorage.removeItem('appliedCode')
   }
+  const checkPriceTier = async () => {
+    if (!user) return effectiveTier(false)
+    const version = ++pricingRequest.current
+    const data = await getCatalogProfile(user.id, AbortSignal.timeout(8_000), false)
+    const { data: { session } } = await catalogAuth.auth.getSession()
+    if (session?.user.id !== user.id) throw new Error('A sessão mudou. Confira a tabela e tente novamente.')
+    if (version === pricingRequest.current) {
+      setProfile(data)
+      setProfileError('')
+    }
+    return effectiveTier(true, data.price_tier)
+  }
   const ownProfile = profile?.id === user?.id ? profile : null
   return <CustomerAuthContext.Provider value={{ user, profile: ownProfile, loading: loading || Boolean(user && !ownProfile && !profileError), profileError,
-    tier: effectiveTier(Boolean(user), ownProfile?.price_tier), signOut }}>
+    tier: effectiveTier(Boolean(user), ownProfile?.price_tier), signOut, checkPriceTier }}>
     {children}
   </CustomerAuthContext.Provider>
 }

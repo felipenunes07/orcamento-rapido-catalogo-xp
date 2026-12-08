@@ -2,7 +2,7 @@
 
 O catálogo continua público. O botão **Entrar / cadastrar** aceita e-mail ou telefone brasileiro com DDD e senha. O cadastro pede nome e contato; loja, cidade, UF e endereço são opcionais. A conta fica disponível após o cadastro, sem envio de código. A equipe XP confere o contato por um canal conhecido antes de vincular o CL ou liberar a primeira tabela diferenciada.
 
-Apenas contas criadas pelo catálogo entram neste painel. Novas contas começam no **Mais 5**. A equipe identifica o cadastro no CRM, vincula um CL existente e escolhe Mais 1, 2, 3, 4 ou 5. O login do catálogo não concede acesso ao CRM.
+Apenas contas criadas pelo catálogo entram neste painel. Novas contas começam no **Mais 5**. A equipe pode fixar uma tabela ou usar a fidelidade configurada no CRM. A aba **Pedidos recentes** só exibe compras da loja após a conferência e o vínculo da conta.
 
 ## Ativação
 
@@ -19,7 +19,7 @@ Apenas contas criadas pelo catálogo entram neste painel. Novas contas começam 
 - Para contas logadas, a tabela do banco tem prioridade sobre qualquer código antigo. Visitantes mantêm o uso anterior dos códigos; sem código, o padrão é Mais 5.
 - O catálogo consulta a configuração a cada 30 segundos e ao voltar à janela. A atualização alcança todos os itens do carrinho, inclusive os ocultos pelos filtros. O resumo consulta os produtos novamente antes de salvar. Produtos são reencontrados pelo SKU, pois o número da linha da planilha pode mudar.
 - A sessão é persistida e renovada pelo Supabase no mesmo navegador. Sair, limpar dados do navegador, navegar em modo privado ou revogar a sessão pode exigir novo login. Não configurar prazo absoluto/inatividade no projeto se a intenção é manter o acesso contínuo.
-- Se a consulta da tabela falhar, o catálogo informa a falha e usa Mais 5 até reconectar. A tabela não é autorizada por metadados editáveis ou por localStorage.
+- A API do CRM calcula a tabela efetiva e o catálogo a reconfirma antes de compartilhar um orçamento. Se o CRM ficar indisponível, o perfil do Supabase ainda pode mostrar a tabela manual ou +5. A confirmação do envio exige uma leitura atual do CRM.
 
 ## Segurança e verificação
 
