@@ -1,16 +1,15 @@
 # Cadastro opcional e tabelas do CRM
 
-O catálogo continua público. O botão **Entrar / cadastrar** aceita e-mail ou telefone brasileiro com DDD e senha. O cadastro pede nome e contato; loja, cidade, UF e endereço são opcionais. E-mail e telefone usam a confirmação configurada no Supabase. Recuperação de senha usa link por e-mail ou código por SMS.
+O catálogo continua público. O botão **Entrar / cadastrar** aceita e-mail ou telefone brasileiro com DDD e senha. O cadastro pede nome e contato; loja, cidade, UF e endereço são opcionais. A conta fica disponível após o cadastro, sem envio de código. A equipe XP confere o contato por um canal conhecido antes de vincular o CL ou liberar a primeira tabela diferenciada.
 
-Novas contas começam no **Mais 5**. A equipe identifica o cadastro no CRM, vincula um CL existente e escolhe Mais 1, 2, 3, 4 ou 5. O login do catálogo não concede acesso ao CRM.
+Apenas contas criadas pelo catálogo entram neste painel. Novas contas começam no **Mais 5**. A equipe identifica o cadastro no CRM, vincula um CL existente e escolhe Mais 1, 2, 3, 4 ou 5. O login do catálogo não concede acesso ao CRM.
 
 ## Ativação
 
-1. Aplicar `supabase/migrations/20261207232612_catalog_customer_accounts.sql` no projeto **gxvxgpwdgkeskttasrfz**, do catálogo. Não executar no banco do CRM.
-2. Em Authentication, habilitar cadastro por e-mail/senha e configurar confirmação e envio de e-mail. Habilitar telefone/senha e um provedor SMS antes de oferecer cadastro por telefone. Sem provedor SMS, a interface informa a indisponibilidade; não há conta de telefone fictícia nem envio pelo WhatsApp.
-3. Configurar Site URL e Redirect URLs com a origem de produção do catálogo (também usada para confirmação e recuperação). Para desenvolvimento, incluir a origem local usada no teste.
-4. No backend do CRM, definir `CATALOG_SUPABASE_URL=https://gxvxgpwdgkeskttasrfz.supabase.co` e `CATALOG_SUPABASE_SERVICE_ROLE_KEY` com a chave de servidor **deste projeto**. Nunca colocar essa chave no frontend ou em variável `VITE_`.
-5. Publicar a mudança do CRM. Após validar a migração, o envio de e-mail e SMS e a integração com o CRM, definir `VITE_CATALOG_ACCOUNTS_ENABLED=true` no deploy do catálogo. O botão de conta só aparece com essa variável ativa. Para testar localmente com a integração configurada, iniciar o Vite com a mesma variável.
+1. Aplicar as migrações de cadastro e senha no projeto **gxvxgpwdgkeskttasrfz**, do catálogo.
+2. Publicar a função `catalog-password` nesse projeto. Ela usa as chaves de servidor do ambiente das Edge Functions e valida o token de cliente ao devolver o próprio perfil. A origem web permitida é a URL de produção do catálogo.
+3. Publicar o CRM. O backend reutiliza a conexão existente quando está no mesmo projeto. Para outro projeto CRM, configurar `CATALOG_SUPABASE_URL` e `CATALOG_SUPABASE_SERVICE_ROLE_KEY` exclusivamente no servidor.
+4. Após verificar o cadastro por e-mail e telefone e os perfis no CRM, definir `VITE_CATALOG_ACCOUNTS_ENABLED=true` no deploy do catálogo.
 
 ## Preços e sessão
 
@@ -24,8 +23,8 @@ Novas contas começam no **Mais 5**. A equipe identifica o cadastro no CRM, vinc
 
 ## Segurança e verificação
 
-`catalog_customers` permite ao cliente somente ler a própria linha. Não há INSERT/UPDATE pelo navegador; o gatilho de Auth cria o perfil em Mais 5 e ignora tabela/CL enviados nos metadados. A tabela `catalog_customer_changes` registra alterações de preço/CL e o operador do CRM. Alterar duas vezes a mesma versão gera conflito no CRM em vez de sobrescrever silenciosamente.
+`catalog_customers` fica disponível ao servidor. A função devolve o perfil associado ao token validado. As contas do catálogo recebem o papel de Auth `catalog_customer`, sem associação a um papel do banco ou permissões de equipe. O e-mail interno do Auth fica separado do contato informado. O gatilho cria o perfil em Mais 5 quando recebe metadados do servidor e ignora eventuais valores de tabela ou CL enviados pelo cliente. A tabela `catalog_customer_changes` registra alterações de preço/CL e o operador do CRM. Alterar duas vezes a mesma versão gera conflito no CRM.
 
 Execute `npm test` com Node 24+ e `npm run build`. Em um banco de teste com a migração aplicada, execute `supabase/tests/catalog_customers.sql`; as inserções de teste são revertidas ao final. O teste SQL cobre isolamento entre contas, escrita proibida, tabela padrão, auditoria e confirmação de identidade.
 
-Validação desta entrega: build de produção, testes de preço, teste SQL em PostgreSQL embarcado (PGlite) e navegação automatizada com APIs simuladas. A checagem de tipos é executada com `npx tsc --noEmit -p tsconfig.app.json`. Envio real de e-mail/SMS, políticas de sessão do projeto e integração em produção precisam ser verificados após a ativação; a sessão conectada não tem acesso ao projeto Supabase do catálogo.
+A recuperação sem código é tratada pela equipe XP. Antes de alterar a senha no Auth, confirme a identidade e use o identificador do cadastro correspondente.

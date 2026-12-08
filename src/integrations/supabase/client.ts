@@ -9,5 +9,31 @@ const SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiO
 // import { supabase } from "@/integrations/supabase/client";
 
 export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 });
+
+// Orçamentos e arquivos usam o acesso público de sempre. A sessão do catálogo é separada.
+export const catalogAuth = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'xp-catalog-auth' },
+});
+
+export async function catalogPasswordRequest<T>(
+  body: Record<string, unknown>,
+  options?: { token?: string; signal?: AbortSignal },
+): Promise<T> {
+  const response = await fetch(SUPABASE_URL + '/functions/v1/catalog-password', {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      'Content-Type': 'application/json',
+      ...(options?.token ? { Authorization: 'Bearer ' + options.token } : {}),
+    },
+    body: JSON.stringify(body),
+    signal: options?.signal ?? AbortSignal.timeout(15_000),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) {
+    throw new Error(typeof result?.error === 'string' ? result.error : 'O acesso está indisponível no momento. Tente novamente.');
+  }
+  return result as T;
+}

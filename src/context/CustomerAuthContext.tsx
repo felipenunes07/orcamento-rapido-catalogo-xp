@@ -1,16 +1,15 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
-import { supabase } from '@/integrations/supabase/client'
+import { catalogAuth, catalogPasswordRequest } from '@/integrations/supabase/client'
 import type { Tables } from '@/integrations/supabase/types'
 import { effectiveTier } from '@/services/customerPricing'
 
 export const customerAccountsEnabled = import.meta.env.VITE_CATALOG_ACCOUNTS_ENABLED === 'true'
+type Profile = Pick<Tables<'catalog_customers'>, 'id' | 'full_name' | 'email' | 'phone' | 'price_tier' | 'customer_code'>
 
 const CustomerAuthContext = createContext<{
   user: User | null
-  profile: Tables<'catalog_customers'> | null
-  recovery: boolean
-  finishRecovery: () => void
+  profile: Profile | null
   loading: boolean
   profileError: string
   tier: ReturnType<typeof effectiveTier>
@@ -19,23 +18,21 @@ const CustomerAuthContext = createContext<{
 
 export function CustomerAuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
-  const [profile, setProfile] = useState<Tables<'catalog_customers'> | null>(null)
-  const [recovery, setRecovery] = useState(false)
+  const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(customerAccountsEnabled)
   const [profileError, setProfileError] = useState('')
 
   useEffect(() => {
     if (!customerAccountsEnabled) return
     let mounted = true
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = catalogAuth.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return
-      if (_event === 'PASSWORD_RECOVERY') setRecovery(true)
-      setUser(session?.user || null)
+      setUser(session?.user.role === 'catalog_customer' ? session.user : null)
       setLoading(false)
     })
-    supabase.auth.getSession().then(({ data, error }) => {
+    catalogAuth.auth.getSession().then(({ data, error }) => {
       if (mounted) {
-        if (!error) setUser(data.session?.user || null)
+        if (!error) setUser(data.session?.user.role === 'catalog_customer' ? data.session.user : null)
         setLoading(false)
       }
     }).catch(() => { if (mounted) setLoading(false) })
@@ -54,12 +51,14 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       const controller = new AbortController()
       request = controller
       const timeout = window.setTimeout(() => controller.abort(), 8_000)
-      const { data, error } = await supabase.from('catalog_customers').select('*').eq('id', user.id)
-        .abortSignal(controller.signal).single().then(result => result, () => ({ data: null, error: true }))
+      const data = await catalogAuth.auth.getSession().then(({ data }) => {
+        if (!data.session || data.session.user.id !== user.id) return null
+        return catalogPasswordRequest<Profile>({ action: 'profile' }, { token: data.session.access_token, signal: controller.signal })
+      }).catch(() => null)
       window.clearTimeout(timeout)
       request = undefined
       if (!active) return
-      if (error) {
+      if (!data) {
         setProfile(null)
         setProfileError('Não foi possível consultar sua tabela. Usando os preços padrão até reconectar.')
       } else { setProfile(data); setProfileError('') }
@@ -71,13 +70,13 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   }, [user?.id])
 
   const signOut = async () => {
-    const { error } = await supabase.auth.signOut({ scope: 'local' })
+    const { error } = await catalogAuth.auth.signOut({ scope: 'local' })
     if (error) throw error
-    setUser(null); setProfile(null); setRecovery(false)
+    setUser(null); setProfile(null)
     localStorage.removeItem('appliedCode')
   }
   const ownProfile = profile?.id === user?.id ? profile : null
-  return <CustomerAuthContext.Provider value={{ user, profile: ownProfile, recovery, finishRecovery: () => setRecovery(false), loading: loading || Boolean(user && !ownProfile && !profileError), profileError,
+  return <CustomerAuthContext.Provider value={{ user, profile: ownProfile, loading: loading || Boolean(user && !ownProfile && !profileError), profileError,
     tier: effectiveTier(Boolean(user), ownProfile?.price_tier), signOut }}>
     {children}
   </CustomerAuthContext.Provider>
