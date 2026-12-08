@@ -84,11 +84,11 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       setProfile(data)
       setProfileError('')
     }
-    return effectiveTier(true, data.price_tier)
+    return effectiveTier(true, data.price_column ?? data.price_tier)
   }
   const ownProfile = profile?.id === user?.id ? profile : null
   return <CustomerAuthContext.Provider value={{ user, profile: ownProfile, loading: loading || Boolean(user && !ownProfile && !profileError), profileError,
-    tier: effectiveTier(Boolean(user), ownProfile?.price_tier), signOut, checkPriceTier }}>
+    tier: effectiveTier(Boolean(user), ownProfile?.price_column ?? ownProfile?.price_tier), signOut, checkPriceTier }}>
     {children}
   </CustomerAuthContext.Provider>
 }

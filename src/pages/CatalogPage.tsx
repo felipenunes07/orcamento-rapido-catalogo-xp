@@ -224,7 +224,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
     const product = pricedBySku.get(sku)
     return product ? [product] : []
   }), [filteredProducts, pricedBySku])
-  const tierSavings = user && tier < 5 ? quoteSavings(pricedCartItems, products)?.savings : undefined
+  const tierSavings = user && tier !== 5 ? quoteSavings(pricedCartItems, products)?.savings : undefined
   useEffect(() => { updateProductPrices(pricedProducts) }, [pricedProducts])
   useEffect(() => { if (user) { setCodigo(''); localStorage.removeItem('appliedCode') } }, [user?.id])
 

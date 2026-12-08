@@ -54,3 +54,15 @@ test('código legado com coluna percentual vazia não inventa um preço', () => 
   const [quoted] = priceProducts([battery], false, 5, 'VIP', { vip: '5%' })
   assert.equal(quoted.valor, 61)
 })
+
+test('colunas especiais usam o preço escrito, preservam promoções e voltam ao padrão se a célula estiver vazia', () => {
+  const columns = { '0': '20', '-1': '19', '-2': '18', '3%': '22,31', '5%': '21,85' }
+  const base = { ...products[0], valor: 25, allColumns: columns }
+  for (const [ref, expected] of [['0', 20], ['-1', 19], ['-2', 18], ['3%', 22.31], ['5%', 21.85]] as const) {
+    const [regular, sale, blank] = priceProducts([base, { ...base, promocao: 23 }, { ...base, allColumns: {} }], true, ref, '', {})
+    assert.equal(regular.valor, expected)
+    assert.equal(quoteTotal([{ product: sale, quantity: 1 }]), 23)
+    assert.equal(blank.valor, 25)
+    assert.equal(priceProducts([base], false, ref, '', {})[0].valor, 25)
+  }
+})
