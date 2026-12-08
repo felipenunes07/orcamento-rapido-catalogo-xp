@@ -13,7 +13,8 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
 });
 
 // Orçamentos e arquivos usam o acesso público de sempre. A sessão do catálogo é separada.
-export const catalogAuth = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+const catalogAuthUrl = new URL('/api/catalog-auth', window.location.origin).href;
+export const catalogAuth = createClient<Database>(catalogAuthUrl, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'xp-catalog-auth' },
 });
 
@@ -21,8 +22,9 @@ export async function catalogPasswordRequest<T>(
   body: Record<string, unknown>,
   options?: { token?: string; signal?: AbortSignal },
 ): Promise<T> {
-  const response = await fetch(SUPABASE_URL + '/functions/v1/catalog-password', {
+  const response = await fetch(catalogAuthUrl + '/functions/v1/catalog-password', {
     method: 'POST',
+    cache: 'no-store',
     headers: {
       apikey: SUPABASE_PUBLISHABLE_KEY,
       'Content-Type': 'application/json',
@@ -31,7 +33,9 @@ export async function catalogPasswordRequest<T>(
     body: JSON.stringify(body),
     signal: options?.signal ?? AbortSignal.timeout(15_000),
   }).catch(() => {
-    throw new Error('Não foi possível conectar ao catálogo. Confira a internet e tente novamente.')
+    throw new Error(navigator.onLine
+      ? 'Não foi possível acessar sua conta agora. Tente novamente em instantes.'
+      : 'Você está sem conexão. Reconecte-se para acessar sua conta.')
   });
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) {
