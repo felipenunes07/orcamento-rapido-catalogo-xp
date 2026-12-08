@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
-import { catalogAuth } from '@/integrations/supabase/client'
+import { catalogAuth, hasSavedCatalogSession } from '@/integrations/supabase/client'
 import { effectiveTier } from '@/services/customerPricing'
 import { getCatalogProfile, type CatalogProfile } from '@/services/catalogAccount'
 
@@ -26,18 +26,24 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   useEffect(() => {
     if (!customerAccountsEnabled) return
     let mounted = true
-    const { data: { subscription } } = catalogAuth.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = catalogAuth.auth.onAuthStateChange((event, session) => {
       if (!mounted) return
       setUser(session?.user.role === 'catalog_customer' ? session.user : null)
-      setLoading(false)
+      setLoading(event === 'INITIAL_SESSION' && !session && hasSavedCatalogSession())
     })
-    catalogAuth.auth.getSession().then(({ data, error }) => {
-      if (mounted) {
+    const restore = async () => {
+      try {
+        const { data, error } = await catalogAuth.auth.getSession()
+        if (!mounted) return
         if (!error) setUser(data.session?.user.role === 'catalog_customer' ? data.session.user : null)
-        setLoading(false)
+        setLoading(Boolean(error) && hasSavedCatalogSession())
+      } catch {
+        if (mounted) setLoading(hasSavedCatalogSession())
       }
-    }).catch(() => { if (mounted) setLoading(false) })
-    return () => { mounted = false; subscription.unsubscribe() }
+    }
+    void restore()
+    window.addEventListener('online', restore)
+    return () => { mounted = false; window.removeEventListener('online', restore); subscription.unsubscribe() }
   }, [])
 
   // Cada troca de conta descarta a tabela anterior. Nunca guardar autorização no localStorage.

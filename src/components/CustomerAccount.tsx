@@ -69,7 +69,7 @@ export default function CustomerAccount() {
   }
 
   const isSignup = mode === 'signup'
-  const accountLabel = user ? 'Minha conta' : 'Entrar / cadastrar'
+  const accountLabel = user ? 'Minha conta' : loading ? 'Conectando à sua conta' : 'Entrar / cadastrar'
   const title = user ? 'Minha conta' : isSignup ? 'Crie sua conta' : 'Acesse sua conta'
   const errorMessage = error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
     <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -97,7 +97,7 @@ export default function CustomerAccount() {
         }}
       >
         <UserRound className="h-4 w-4" aria-hidden="true" />
-        {user ? 'Minha conta' : 'Entrar'}
+        {user ? 'Minha conta' : loading ? 'Conectando…' : 'Entrar'}
       </Button>
     </DialogTrigger>
     <DialogContent className="flex max-h-[92dvh] w-full max-w-[29rem] flex-col gap-0 overflow-hidden border-slate-200 p-0 shadow-2xl dark:border-slate-700 max-sm:bottom-0 max-sm:top-auto max-sm:translate-y-0 max-sm:rounded-t-3xl max-sm:data-[state=open]:slide-in-from-bottom-8 max-sm:data-[state=open]:slide-in-from-left-0 max-sm:data-[state=closed]:slide-out-to-bottom-8 max-sm:data-[state=closed]:slide-out-to-left-0 sm:w-[calc(100%-2rem)] sm:rounded-3xl [&>button]:right-3 [&>button]:top-3 [&>button]:grid [&>button]:h-11 [&>button]:w-11 [&>button]:place-items-center [&>button]:rounded-full">
