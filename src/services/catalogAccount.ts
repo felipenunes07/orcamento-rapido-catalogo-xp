@@ -14,6 +14,13 @@ export interface CatalogOrder {
   date: string
   totalCents: number
   itemCount: number
+  items?: {
+    description: string
+    sku: string | null
+    quantity: number
+    unitPriceCents: number
+    lineTotalCents: number
+  }[]
 }
 
 class CatalogAccountError extends Error {
