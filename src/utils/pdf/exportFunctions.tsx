@@ -8,7 +8,7 @@ import { formatCurrency } from '../formatters'
 import * as XLSX from 'xlsx'
 import { saveQuote, getShareableQuoteLink } from '../../services/quoteService'
 import { toast } from '@/components/ui/sonner'
-import { fetchProducts, fetchCodePriceMapping } from '../../services/sheetService'
+import { fetchProducts, fetchCodePriceMapping, isCatalogProductActive } from '../../services/sheetService'
 
 // Função para baixar o PDF
 export const downloadPdf = async (items: CartItem[]): Promise<void> => {
@@ -298,12 +298,7 @@ export const downloadCatalogExcel = async (code?: string, productsToExport?: Pro
       // Buscar todos os produtos do catálogo caso não seja passada uma lista pré-filtrada
       products = await fetchProducts();
       
-      // Filtrar apenas produtos ativos/estoque
-      const isActive = (ativo?: string) => {
-        const val = (ativo || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toUpperCase()
-        return val === 'S' || val === 'ULTIMAS UNIDADES' || !ativo
-      }
-      products = products.filter((p) => isActive(p.ativo))
+      products = products.filter(isCatalogProductActive)
 
       if (code?.trim()) products = priceProducts(products, false, 5, code, await fetchCodePriceMapping())
     }

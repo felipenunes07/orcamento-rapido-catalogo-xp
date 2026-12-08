@@ -71,6 +71,9 @@ export function parseCatalogCsv(csvText: string, idPrefix = 'product'): Product[
   if (skuIndex < 0 || modelIndex < 0 || baseIndex < 0) {
     throw new Error('A planilha do catálogo não contém a coluna de preço padrão +5.')
   }
+  const namedStock = normalized.findIndex(header => ['estoque', 'saldo', 'estoque disponivel', 'saldo disponivel'].includes(header))
+  const stockIndex = namedStock >= 0 ? namedStock : knownLayout && !headers[5] ? 5 : -1
+  if (stockIndex < 0 || activeIndex < 0) throw new Error('A planilha não contém as colunas de estoque e status.')
   const namedPromo = normalized.findIndex(header => ['promocao', 'promo', 'parceiro', 'preco parceiro', 'preco de parceiro'].includes(header))
   const promoIndex = namedPromo >= 0 ? namedPromo : knownLayout && !headers[7] ? 7 : -1
 
@@ -81,18 +84,17 @@ export function parseCatalogCsv(csvText: string, idPrefix = 'product'): Product[
     const modelo = row[modelIndex]
     const valor = parseSheetPrice(row[baseIndex])
     if (!sku || !modelo || !valor || valor < 0) continue
+    const stockCell = row[stockIndex]?.trim() || ''
+    const estoque = /^\d+$/.test(stockCell) ? Number(stockCell) : 0
     const promo = parseSheetPrice(row[promoIndex])
     const allColumns = Object.fromEntries(headers.flatMap((header, column) => header ? [[header, row[column] ?? '']] : []))
     products.push({ id: `${idPrefix}-${i}`, sku, modelo, cor: row[colorIndex] || '-', qualidade: row[qualityIndex] || '-',
-      valor, promocao: promo && promo > 0 ? promo : undefined, ativo: row[activeIndex], imagem: row[imageIndex], allColumns })
+      valor, estoque, promocao: promo && promo > 0 ? promo : undefined, ativo: row[activeIndex], imagem: row[imageIndex], allColumns })
   }
   return products
 }
 
-export function isCatalogProductActive(product: Product): boolean {
-  const status = normalizeKey(product.ativo || '')
-  return !status || status === 's' || status === 'ultimas unidades'
-}
+export { isCatalogProductActive } from './catalogStock.ts'
 
 // Lê a aba CODIGOPREÇO e retorna um mapa: código -> referência de coluna de preço
 export async function fetchCodePriceMapping(): Promise<Record<string, string>> {

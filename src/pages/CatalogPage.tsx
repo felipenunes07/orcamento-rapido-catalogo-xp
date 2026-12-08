@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { useCustomerAuth } from '../context/CustomerAuthContext'
+import { orderQuantity, orderStep } from '../services/catalogStock'
 import { priceProducts, quoteSavings } from '../services/customerPricing'
 import Layout from '../components/layout/Layout'
 import ProductGrid from '../components/catalog/ProductGrid'
@@ -195,7 +196,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   const [selectedBrands, setSelectedBrands] = useState<string[]>([])
   const [availableBrands, setAvailableBrands] = useState<string[]>([])
   const [searchTerm, setSearchTerm] = useState<string>('')
-  const { cartItems, updateQuantity, clearCart, updateProductPrices } =
+  const { cartItems, updateQuantity, clearCart, removeFromCart, updateProductPrices } =
     useCart()
   const { toast, dismiss } = useToast()
   const [selectedQualities, setSelectedQualities] = useState<string[]>([])
@@ -204,7 +205,8 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   const [showPromocaoOnly, setShowPromocaoOnly] = useState<boolean>(false)
   const [showDestaqueOnly, setShowDestaqueOnly] = useState<boolean>(false)
   const [showOutletOnly, setShowOutletOnly] = useState<boolean>(false)
-  const [codigo, setCodigo] = useState<string>('')
+  const [codigo, setCodigo] = useState(() => localStorage.getItem('appliedCode') ?? '')
+  const [codesLoaded, setCodesLoaded] = useState(false)
   const [codePriceMapping, setCodePriceMapping] = useState<
     Record<string, string>
   >({})
@@ -214,11 +216,14 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   const [aroFilter, setAroFilter] = useState<string>('')
   const [isQualityVideoOpen, setIsQualityVideoOpen] = useState<boolean>(false)
 
-  const pricedProducts = useMemo(() => priceProducts(products, Boolean(user), tier, codigo, codePriceMapping),
+  const pricedProducts = useMemo(() => priceProducts(products.filter(isCatalogProductActive), Boolean(user), tier, codigo, codePriceMapping),
     [products, user?.id, tier, codigo, codePriceMapping])
   const pricedBySku = useMemo(() => new Map(pricedProducts.map(product => [product.sku, product])), [pricedProducts])
-  const pricedCartItems = useMemo(() => cartItems.map(item => ({ ...item, product: pricedBySku.get(item.product.sku) ?? item.product })),
-    [cartItems, pricedBySku])
+  const pricedCartItems = useMemo(() => cartItems.flatMap(item => {
+    const product = pricedBySku.get(item.product.sku)
+    return product ? [{ ...item, product }] : []
+  }), [cartItems, pricedBySku])
+  const unavailable = !loading && !error ? cartItems.filter(item => !pricedBySku.has(item.product.sku)) : []
   const visibleProducts = useMemo(() => filteredProducts.flatMap(({ sku }) => {
     const product = pricedBySku.get(sku)
     return product ? [product] : []
@@ -526,13 +531,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
           'Falha ao carregar CODIGOPREÇO (continuando com preço base):',
           e
         )
-      })
-
-    // Carregar código aplicado do localStorage se existir
-    const savedCode = localStorage.getItem('appliedCode')
-    if (savedCode) {
-      setCodigo(savedCode)
-    }
+      }).finally(() => setCodesLoaded(true))
   }, [])
 
   // Efeito para filtrar produtos quando as seleções mudarem
@@ -706,9 +705,9 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
     // Filtrar por itens selecionados (>1) se ativo
     if (showSelectedOnly) {
       const selectedIds = new Set(
-        cartItems.filter((ci) => ci.quantity > 0).map((ci) => ci.product.id)
+        pricedCartItems.filter((ci) => ci.quantity > 0).map((ci) => ci.product.sku)
       )
-      filtered = filtered.filter((p) => selectedIds.has(p.id))
+      filtered = filtered.filter((p) => selectedIds.has(p.sku))
     }
 
     // Filtrar por termo de busca
@@ -730,7 +729,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
     showDestaqueOnly,
     showOutletOnly,
     showSelectedOnly,
-    cartItems,
+    pricedCartItems,
     codigo,
     codePriceMapping,
     aroFilter,
@@ -740,25 +739,24 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
 
   // Aviso quando um código válido for inserido e aplicado
   useEffect(() => {
-    if (user) return
+    if (user || !codesLoaded) return
     const normalized = normalizeKey(codigo)
-    if (!normalized) {
+    const ref = codePriceMapping[normalized]
+    if (!ref) {
       setLastNotifiedCode('')
       // Limpar código do localStorage quando código for removido
       localStorage.removeItem('appliedCode')
       return
     }
-    const ref = codePriceMapping[normalized]
-    if (ref && lastNotifiedCode !== normalized) {
+    localStorage.setItem('appliedCode', codigo)
+    if (lastNotifiedCode !== normalized) {
       toast({
         title: 'Código válido✅',
         description: 'Desconto ativado com sucesso!',
       })
       setLastNotifiedCode(normalized)
-      // Salvar código aplicado no localStorage
-      localStorage.setItem('appliedCode', codigo)
     }
-  }, [codigo, codePriceMapping, user?.id])
+  }, [codigo, codePriceMapping, codesLoaded, user?.id])
 
   // Função para tentar novamente com delay se houver muitas tentativas
   const handleRetry = () => {
@@ -852,13 +850,19 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
           (item) => item.product.id === product.id
         )
         const currentQuantity = cartItem ? cartItem.quantity : 0
-        updateQuantity(product, currentQuantity + 1)
+        const nextQuantity = orderQuantity(product, currentQuantity + orderStep(product))
+        if (nextQuantity <= currentQuantity) return
+        updateQuantity(product, nextQuantity)
         produtosAdicionados.add(product.id)
       }
     })
 
     // Mostrar feedback simplificado ao usuário
     const totalProdutos = produtosAdicionados.size
+    if (!totalProdutos) {
+      toast({ title: 'Nenhuma unidade adicional disponível nos itens selecionados.' })
+      return
+    }
     const buscaInfo = searchTerm ? ` que contêm "${searchTerm}"` : ''
 
     toast({
@@ -921,7 +925,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   // Helpers (mantidos aqui para evitar dependência externa)
   const normalizeKey = (value: string) => deburr(value).toLowerCase().trim()
   // Itens selecionados com quantidade > 0
-  const selectedMoreThanOne = cartItems.filter((ci) => ci.quantity > 0)
+  const selectedMoreThanOne = pricedCartItems.filter((ci) => ci.quantity > 0)
   const selectedMoreThanOneUnits = selectedMoreThanOne.reduce(
     (sum, ci) => sum + ci.quantity,
     0
@@ -1491,7 +1495,9 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
                         value={codigo}
                         onChange={(e) => {
                           setCodigo(e.target.value)
-                          if (e.target.value === '') {
+                          if (codePriceMapping[normalizeKey(e.target.value)]) {
+                            localStorage.setItem('appliedCode', e.target.value)
+                          } else {
                             localStorage.removeItem('appliedCode')
                           }
                         }}
@@ -1662,6 +1668,10 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
           </div>
         )}
 
+        {unavailable.length > 0 && <div role="status" className="my-4 rounded-lg border border-amber-300 p-3 text-sm">
+          <p>{unavailable.length} item(ns) do carrinho ficaram indisponíveis. Eles não entram no total.</p>
+          <Button variant="outline" size="sm" onClick={() => unavailable.forEach(item => removeFromCart(item.product.id))}>Limpar seleção indisponível</Button>
+        </div>}
         <QuoteCart savings={tierSavings} cartItems={pricedCartItems} onClearCart={clearCart} checkoutPath={checkoutPath} />
 
         {/* Modal de Vídeo Explicativo de Qualidade VV (Lazy-Loaded) */}

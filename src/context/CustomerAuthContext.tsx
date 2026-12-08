@@ -45,8 +45,16 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     setProfileError('')
     if (!user) return
     let active = true
+    let request: AbortController | undefined
     const refresh = async () => {
-      const { data, error } = await supabase.from('catalog_customers').select('*').eq('id', user.id).single()
+      if (request) return
+      const controller = new AbortController()
+      request = controller
+      const timeout = window.setTimeout(() => controller.abort(), 8_000)
+      const { data, error } = await supabase.from('catalog_customers').select('*').eq('id', user.id)
+        .abortSignal(controller.signal).single().then(result => result, () => ({ data: null, error: true }))
+      window.clearTimeout(timeout)
+      request = undefined
       if (!active) return
       if (error) {
         setProfile(null)
@@ -56,7 +64,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     void refresh()
     const interval = window.setInterval(() => void refresh(), 30_000)
     window.addEventListener('focus', refresh)
-    return () => { active = false; clearInterval(interval); window.removeEventListener('focus', refresh) }
+    return () => { active = false; request?.abort(); clearInterval(interval); window.removeEventListener('focus', refresh) }
   }, [user?.id])
 
   const signOut = async () => {

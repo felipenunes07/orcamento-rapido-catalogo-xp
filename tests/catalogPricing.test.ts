@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseCatalogCsv } from '../src/services/sheetService.ts'
+import { isCatalogProductActive, parseCatalogCsv } from '../src/services/sheetService.ts'
+import { orderQuantity } from '../src/services/catalogStock.ts'
 import { priceProducts, quoteSavings, quoteTotal } from '../src/services/customerPricing.ts'
 
 const header = 'SKU,MODELO,COR,QUALIDADE,,,Ativo,,1,2,3,4'
@@ -40,4 +41,26 @@ test('decimal com ponto e moeda brasileira chegam com o valor correto e texto in
   assert.equal(product.valor, 99.90)
   assert.equal(product.promocao, 78.50)
   assert.equal(parseCatalogCsv([header, 'INVALIDO,IP-TEST,PRETO,ORI,"12 a consultar",0,S,,1,2,3,4'].join('\n')).length, 0)
+})
+
+test('estoque real: status ativo não vende um item zerado e DOC exige múltiplos de cinco', () => {
+  const products = parseCatalogCsv([header,
+    'ZERADO,IP-ZERO,PRETO,ORI,15,0,S,,11,12,13,14',
+    'INATIVO,IP-INATIVO,PRETO,ORI,15,18,N,,11,12,13,14',
+    'ULTIMO,IP-ULTIMO,PRETO,ORI,15,1,Últimas Unidades,,11,12,13,14',
+    'DOC-SEMLote,DOC DE CARGA IP-1,PRETO,ORI,15,4,S,,11,12,13,14',
+    'DOC-LOTE,DOC DE CARGA IP-2,PRETO,ORI,15,9,S,,11,12,13,14',
+  ].join('\n'))
+  assert.deepEqual(products.filter(isCatalogProductActive).map(p => p.sku), ['ULTIMO', 'DOC-LOTE'])
+})
+
+test('quantidade disponível é respeitada sem quebrar a regra do DOC em lotes de cinco', () => {
+  const [doc, tela] = parseCatalogCsv([header,
+    'DOC,DOC DE CARGA IP-2,PRETO,ORI,15,9,S,,11,12,13,14',
+    'TELA,IP-2,PRETO,ORI,15,2,S,,11,12,13,14',
+  ].join('\n'))
+  assert.equal(orderQuantity(doc, 1), 5)
+  assert.equal(orderQuantity(doc, 10), 5)
+  assert.equal(orderQuantity(doc, 0), 0)
+  assert.equal(orderQuantity(tela, 5), 2)
 })
