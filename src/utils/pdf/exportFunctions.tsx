@@ -157,7 +157,7 @@ export const shareCompleteQuote = async (items: CartItem[] | QuoteData): Promise
 }
 
 // Função para compartilhar via WhatsApp usando um orçamento já salvo (sem duplicar no Supabase)
-export const shareCompleteQuoteWithSavedQuote = async (quote: QuoteData, items: CartItem[]): Promise<boolean | void> => {
+export const shareCompleteQuoteWithSavedQuote = async (quote: QuoteData, items: CartItem[], checkedAccount = false): Promise<boolean | void> => {
   let message = `📋 *Orçamento #${quote.number} - Catálogo Orçamento Fácil* 📋\n\n`;
 
   // Add items to the message
@@ -186,7 +186,7 @@ export const shareCompleteQuoteWithSavedQuote = async (quote: QuoteData, items: 
   const encodedMessage = encodeURIComponent(message);
   
   // A validação do cupom pode consumir o gesto exigido para abrir uma nova janela.
-  if (quote.coupon && navigator.userActivation && !navigator.userActivation.isActive) {
+  if ((checkedAccount || quote.coupon) && navigator.userActivation && !navigator.userActivation.isActive) {
     window.location.assign(`https://wa.me/?text=${encodedMessage}`);
     return false;
   }

@@ -1,13 +1,16 @@
 import { catalogAuth, catalogPasswordRequest } from '@/integrations/supabase/client'
-import type { SpecialPriceColumn } from './customerPricing'
+import type { CouponColumn, SpecialPriceColumn } from './customerPricing'
 import type { Tables } from '@/integrations/supabase/types'
 import type { CartItem, QuoteCoupon, QuoteData } from '../types'
 
+export interface ActiveCoupon { code: string; name: string; column: CouponColumn; endsAt: string }
 export type CatalogProfile = Pick<Tables<'catalog_customers'>, 'id' | 'full_name' | 'email' | 'phone' | 'price_tier' | 'customer_code'> & {
   price_column?: SpecialPriceColumn | null
   pricing_source?: 'manual' | 'loyalty' | 'default'
   orders_available?: boolean
   account_version?: string
+  active_coupon?: ActiveCoupon | null
+  server_now?: string
 }
 
 export interface CatalogOrder {
@@ -70,7 +73,7 @@ export async function getCatalogOrders(accountId: string, signal: AbortSignal) {
 export type CouponCatalog = 'telas' | 'baterias'
 export interface AvailableCoupon { code: string; name: string; endsAt: string }
 
-async function couponRequest<T>(accountId: string, action: 'available' | 'preview' | 'use', body?: object): Promise<T> {
+async function couponRequest<T>(accountId: string, action: 'available' | 'preview' | 'use' | 'select' | 'clear', body?: object): Promise<T> {
   const token = await tokenFor(accountId)
   const response = await fetch('/api/catalog-account/coupons/' + action, {
     method: body ? 'POST' : 'GET', cache: 'no-store', signal: AbortSignal.timeout(20_000),
@@ -83,7 +86,11 @@ async function couponRequest<T>(accountId: string, action: 'available' | 'previe
 }
 
 export function availableCoupons(accountId: string) {
-  return couponRequest<{ coupons: AvailableCoupon[] }>(accountId, 'available')
+  return couponRequest<{ coupons: AvailableCoupon[]; serverNow?: string }>(accountId, 'available')
+}
+
+export function changeAccountCoupon(accountId: string, action: 'select' | 'clear', code: string) {
+  return couponRequest<{ coupon: ActiveCoupon | null; serverNow: string }>(accountId, action, { code })
 }
 
 function couponCart(catalog: CouponCatalog, code: string, items: CartItem[]) {

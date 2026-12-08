@@ -2,6 +2,7 @@ import type { CartItem, Product } from '../types'
 
 export type SpecialPriceColumn = '0' | '-1' | '-2' | '5%' | '3%'
 export type PriceTier = 1 | 2 | 3 | 4 | 5 | SpecialPriceColumn
+export type CouponColumn = '1' | '2' | '3' | '4' | SpecialPriceColumn
 
 export function parseSheetPrice(cell?: string): number | null {
   const value = cell?.trim().replace(/^R\$\s*/i, '')
@@ -14,7 +15,7 @@ export function parseSheetPrice(cell?: string): number | null {
 }
 
 // O CRM seleciona uma coluna da planilha. +5 usa o preço base.
-export function applyCustomerTier(products: Product[], tier: PriceTier): Product[] {
+export function applyCustomerTier(products: Product[], tier: PriceTier | CouponColumn): Product[] {
   if (tier === 5) return products
   return products.map(product => {
     if (product.promocao && product.promocao > 0) return product
@@ -56,8 +57,13 @@ export function applyPriceReference(products: Product[], ref?: string): Product[
   })
 }
 
-export function priceProducts(products: Product[], authenticated: boolean, tier: PriceTier, code: string, mapping: Record<string, string>) {
-  if (authenticated) return applyCustomerTier(products, tier)
+export function priceProducts(products: Product[], authenticated: boolean, tier: PriceTier, code: string, mapping: Record<string, string>, couponColumn?: CouponColumn) {
+  if (authenticated) {
+    const regular = applyCustomerTier(products, tier)
+    if (!couponColumn) return regular
+    const campaign = applyCustomerTier(regular, couponColumn)
+    return regular.map((product, i) => unitPrice(campaign[i]) < unitPrice(product) ? campaign[i] : product)
+  }
   const key = code.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim()
   return applyPriceReference(products, mapping[key])
 }

@@ -4,6 +4,7 @@ import { priceProducts, quoteSavings } from '../services/customerPricing'
 import Layout from '../components/layout/Layout'
 import ProductGrid from '../components/catalog/ProductGrid'
 import QuoteCart from '../components/quote/QuoteCart'
+import CampaignCoupon from '../components/quote/CampaignCoupon'
 import { useCart } from '../context/CartContext'
 import { fetchProducts, fetchCodePriceMapping, isCatalogProductActive } from '../services/sheetService'
 import { Product } from '../types'
@@ -185,7 +186,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   pageTitle = 'Tabela de Produtos',
   catalogType = 'telas',
 }) => {
-  const { user, tier, profileError } = useCustomerAuth()
+  const { user, tier, profileError, activeCoupon, loading: loadingAccount } = useCustomerAuth()
   const isBateria = catalogType === 'baterias'
   const [products, setProducts] = useState<Product[]>([])
   const [filteredProducts, setFilteredProducts] = useState<Product[]>([])
@@ -215,16 +216,20 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   const [aroFilter, setAroFilter] = useState<string>('')
   const [isQualityVideoOpen, setIsQualityVideoOpen] = useState<boolean>(false)
 
-  const pricedProducts = useMemo(() => priceProducts(products, Boolean(user), tier, codigo, codePriceMapping),
-    [products, user?.id, tier, codigo, codePriceMapping])
+  const pricedProducts = useMemo(() => priceProducts(products, Boolean(user), tier, codigo, codePriceMapping, activeCoupon?.column),
+    [products, user?.id, tier, codigo, codePriceMapping, activeCoupon?.column])
   const pricedBySku = useMemo(() => new Map(pricedProducts.map(product => [product.sku, product])), [pricedProducts])
   const pricedCartItems = useMemo(() => cartItems.map(item => ({ ...item, product: pricedBySku.get(item.product.sku) ?? item.product })),
     [cartItems, pricedBySku])
+  const cartPricesReady = !loading && !loadingAccount && !error && cartItems.every(item => {
+    const product = pricedBySku.get(item.product.sku)
+    return product && isCatalogProductActive(product)
+  })
   const visibleProducts = useMemo(() => filteredProducts.flatMap(({ sku }) => {
     const product = pricedBySku.get(sku)
     return product ? [product] : []
   }), [filteredProducts, pricedBySku])
-  const tierSavings = user && tier !== 5 ? quoteSavings(pricedCartItems, products)?.savings : undefined
+  const tierSavings = user && (tier !== 5 || activeCoupon) ? quoteSavings(pricedCartItems, products)?.savings : undefined
   useEffect(() => { updateProductPrices(pricedProducts) }, [pricedProducts])
   useEffect(() => { if (user) { setCodigo(''); localStorage.removeItem('appliedCode') } }, [user?.id])
 
@@ -953,6 +958,12 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
         </div>
 
 
+        {user && <details className="mb-4 border-b border-border pb-2">
+          <summary className="w-fit cursor-pointer rounded px-1 py-2 text-sm font-semibold text-blue-700 dark:text-blue-300">
+            {activeCoupon ? `Cupom ${activeCoupon.code} ativo` : 'Tem um cupom?'}
+          </summary>
+          <CampaignCoupon key={user.id} />
+        </details>}
         {/* Container principal dos filtros com visual melhorado */}
         {!loading &&
           !error &&
@@ -1648,7 +1659,8 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
           </div>
         )}
 
-        <QuoteCart savings={tierSavings} cartItems={pricedCartItems} onClearCart={clearCart} checkoutPath={checkoutPath} />
+        <QuoteCart savings={tierSavings} cartItems={pricedCartItems} onClearCart={clearCart} checkoutPath={checkoutPath}
+          priceStatus={cartItems.length && !cartPricesReady ? (loading || loadingAccount ? 'Conferindo preços…' : 'Revisar itens') : undefined} />
 
         {/* Modal de Vídeo Explicativo de Qualidade VV (Lazy-Loaded) */}
         <Dialog open={isQualityVideoOpen} onOpenChange={setIsQualityVideoOpen}>
