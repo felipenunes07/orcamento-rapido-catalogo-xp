@@ -54,7 +54,7 @@ export default function CustomerAccount() {
         } else if (mode === 'signup') {
           const { data, error } = await supabase.auth.signUp({ ...credentials, password, options: {
             emailRedirectTo: window.location.origin,
-            data: { full_name: String(form.get('full_name')).trim(), company: String(form.get('company') || '').trim(),
+            data: { signup_source: 'orcamento_facil', full_name: String(form.get('full_name')).trim(), company: String(form.get('company') || '').trim(),
               contact_phone: method === 'phone' ? credentials.phone : normalizePhone(String(form.get('contact_phone'))),
               city: String(form.get('city') || '').trim(), state: String(form.get('state') || '').trim().toUpperCase(),
               address: String(form.get('address') || '').trim() },

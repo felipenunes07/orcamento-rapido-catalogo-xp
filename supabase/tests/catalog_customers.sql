@@ -1,9 +1,14 @@
 -- Executar depois da migração em um banco de teste. Tudo é revertido.
 begin;
 insert into auth.users(id, email, raw_user_meta_data) values
- ('00000000-0000-4000-8000-000000000001', 'teste-catalogo-1@example.com', '{"full_name":"Teste 1","price_tier":1,"customer_code":"CL999"}'),
- ('00000000-0000-4000-8000-000000000002', 'teste-catalogo-2@example.com', '{"full_name":"Teste 2"}');
+ ('00000000-0000-4000-8000-000000000001', 'teste-catalogo-1@example.com', '{"signup_source":"orcamento_facil","full_name":"Teste 1","price_tier":1,"customer_code":"CL999"}'),
+ ('00000000-0000-4000-8000-000000000002', 'teste-catalogo-2@example.com', '{"signup_source":"orcamento_facil","full_name":"Teste 2"}');
+insert into auth.users(id, email, raw_user_meta_data) values
+ ('00000000-0000-4000-8000-000000000004', 'conta-outro-app@example.com', '{"full_name":"Outra aplicação"}');
+update auth.users set raw_user_meta_data = '{"signup_source":"orcamento_facil"}', email_confirmed_at = now()
+where id = '00000000-0000-4000-8000-000000000004';
 do $$ begin
+  assert not exists (select 1 from public.catalog_customers where id = '00000000-0000-4000-8000-000000000004'), 'Atualizações de usuários de outros aplicativos não criam cadastros';
   assert (select price_tier = 5 and customer_code is null from public.catalog_customers where id = '00000000-0000-4000-8000-000000000001'), 'Metadados não podem conceder tabela ou CL';
 end $$;
 

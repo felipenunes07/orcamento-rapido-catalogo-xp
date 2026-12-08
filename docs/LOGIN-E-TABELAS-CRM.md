@@ -2,7 +2,7 @@
 
 O catálogo continua público. O botão **Entrar / cadastrar** aceita e-mail ou telefone brasileiro com DDD e senha. O cadastro pede nome e contato; loja, cidade, UF e endereço são opcionais. E-mail e telefone usam a confirmação configurada no Supabase. Recuperação de senha usa link por e-mail ou código por SMS.
 
-Novas contas começam no **Mais 5**. A equipe identifica o cadastro no CRM, vincula um CL existente e escolhe Mais 1, 2, 3, 4 ou 5. O login do catálogo não concede acesso ao CRM.
+Apenas contas criadas pelo catálogo entram neste painel. Novas contas começam no **Mais 5**. A equipe identifica o cadastro no CRM, vincula um CL existente e escolhe Mais 1, 2, 3, 4 ou 5. O login do catálogo não concede acesso ao CRM.
 
 ## Ativação
 

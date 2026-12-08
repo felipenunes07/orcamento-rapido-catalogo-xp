@@ -47,6 +47,18 @@ grant usage, select on sequence public.catalog_customer_changes_id_seq to servic
 create function catalog_private.sync_customer_identity() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  if tg_op = 'UPDATE' then
+    update public.catalog_customers set
+      email = new.email,
+      phone = coalesce(nullif(new.phone, ''), phone),
+      email_verified = new.email_confirmed_at is not null,
+      phone_verified = new.phone_confirmed_at is not null
+    where id = new.id;
+    return new;
+  end if;
+  if new.raw_user_meta_data->>'signup_source' is distinct from 'orcamento_facil' then
+    return new;
+  end if;
   insert into public.catalog_customers (id, full_name, company, email, phone, email_verified, phone_verified, city, state, address)
   values (new.id,
     left(coalesce(nullif(trim(new.raw_user_meta_data->>'full_name'), ''), 'Cliente XP'), 120),
@@ -55,9 +67,7 @@ begin
     new.email_confirmed_at is not null, new.phone_confirmed_at is not null,
     left(coalesce(new.raw_user_meta_data->>'city', ''), 100),
     left(upper(coalesce(new.raw_user_meta_data->>'state', '')), 2),
-    left(coalesce(new.raw_user_meta_data->>'address', ''), 300))
-  on conflict (id) do update set email = excluded.email, phone = excluded.phone,
-    email_verified = excluded.email_verified, phone_verified = excluded.phone_verified;
+    left(coalesce(new.raw_user_meta_data->>'address', ''), 300));
   return new;
 end;
 $$;
@@ -81,12 +91,3 @@ $$;
 revoke all on function catalog_private.audit_customer_change() from public, anon, authenticated;
 create trigger catalog_customer_audit before update on public.catalog_customers
   for each row execute function catalog_private.audit_customer_change();
-
-insert into public.catalog_customers(id, full_name, company, email, phone, email_verified, phone_verified, city, state, address)
-select id, left(coalesce(nullif(trim(raw_user_meta_data->>'full_name'), ''), 'Cliente XP'), 120),
-  left(coalesce(raw_user_meta_data->>'company', ''), 160), email,
-  coalesce(nullif(phone, ''), left(raw_user_meta_data->>'contact_phone', 30)),
-  email_confirmed_at is not null, phone_confirmed_at is not null,
-  left(coalesce(raw_user_meta_data->>'city', ''), 100), left(upper(coalesce(raw_user_meta_data->>'state', '')), 2),
-  left(coalesce(raw_user_meta_data->>'address', ''), 300)
-from auth.users on conflict (id) do nothing;
