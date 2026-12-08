@@ -18,6 +18,7 @@ create table catalog_private.password_rate_limits (
   expires_at timestamptz not null,
   attempts integer not null
 );
+alter table catalog_private.password_rate_limits enable row level security;
 create index on catalog_private.password_rate_limits (expires_at);
 
 create function public.catalog_password_rate_limit(source_key text, contact_key text, operation text)
