@@ -14,7 +14,7 @@ Novas contas começam no **Mais 5**. A equipe identifica o cadastro no CRM, vinc
 
 ## Preços e sessão
 
-- O catálogo usa o saldo e o status da planilha. Só entram itens com saldo positivo e status S ou Últimas Unidades. DOC de carga exige lotes de cinco e fica oculto quando não há saldo para um lote. A quantidade respeita o saldo e, se ele mudar, o resumo pede para revisar o carrinho antes de gerar o orçamento. O saldo é consultado no catálogo e novamente no fechamento, sem reservar mercadoria na planilha.
+- A disponibilidade segue a regra original do campo Ativo: S e Últimas Unidades aparecem, N fica oculto e se mantém a compatibilidade com o campo vazio. DOC de carga continua com quantidade em múltiplos de cinco. O resumo reconsulta o catálogo e impede o envio de um item que tenha sido desativado depois de entrar no carrinho.
 - Mais 5 conserva o preço normal. Mais 1..4 usa o cabeçalho numérico correspondente da planilha. Não é um desconto percentual nem uma subtração fixa.
 - Coluna vazia, inválida, zerada ou ausente conserva o preço normal do item. Isso inclui baterias sem tabela diferenciada. Peças com promoção usam exatamente o valor promocional do catálogo, inclusive quando alguma tabela ou código antigo resultar em valor inferior. O resumo bloqueia itens removidos ou desativados na planilha antes de salvar. A economia no carrinho e no resumo compara os mesmos itens e quantidades com a tabela Mais 5, considerando as promoções nos dois totais.
 - Para contas logadas, a tabela do banco tem prioridade sobre qualquer código antigo. Visitantes mantêm o uso anterior dos códigos; sem código, o padrão é Mais 5.

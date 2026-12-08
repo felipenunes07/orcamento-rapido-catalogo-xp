@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { useCustomerAuth } from '../context/CustomerAuthContext'
-import { orderQuantity, orderStep } from '../services/catalogStock'
 import { priceProducts, quoteSavings } from '../services/customerPricing'
 import Layout from '../components/layout/Layout'
 import ProductGrid from '../components/catalog/ProductGrid'
@@ -196,7 +195,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   const [selectedBrands, setSelectedBrands] = useState<string[]>([])
   const [availableBrands, setAvailableBrands] = useState<string[]>([])
   const [searchTerm, setSearchTerm] = useState<string>('')
-  const { cartItems, updateQuantity, clearCart, removeFromCart, updateProductPrices } =
+  const { cartItems, updateQuantity, clearCart, updateProductPrices } =
     useCart()
   const { toast, dismiss } = useToast()
   const [selectedQualities, setSelectedQualities] = useState<string[]>([])
@@ -216,14 +215,11 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   const [aroFilter, setAroFilter] = useState<string>('')
   const [isQualityVideoOpen, setIsQualityVideoOpen] = useState<boolean>(false)
 
-  const pricedProducts = useMemo(() => priceProducts(products.filter(isCatalogProductActive), Boolean(user), tier, codigo, codePriceMapping),
+  const pricedProducts = useMemo(() => priceProducts(products, Boolean(user), tier, codigo, codePriceMapping),
     [products, user?.id, tier, codigo, codePriceMapping])
   const pricedBySku = useMemo(() => new Map(pricedProducts.map(product => [product.sku, product])), [pricedProducts])
-  const pricedCartItems = useMemo(() => cartItems.flatMap(item => {
-    const product = pricedBySku.get(item.product.sku)
-    return product ? [{ ...item, product }] : []
-  }), [cartItems, pricedBySku])
-  const unavailable = !loading && !error ? cartItems.filter(item => !pricedBySku.has(item.product.sku)) : []
+  const pricedCartItems = useMemo(() => cartItems.map(item => ({ ...item, product: pricedBySku.get(item.product.sku) ?? item.product })),
+    [cartItems, pricedBySku])
   const visibleProducts = useMemo(() => filteredProducts.flatMap(({ sku }) => {
     const product = pricedBySku.get(sku)
     return product ? [product] : []
@@ -850,19 +846,13 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
           (item) => item.product.id === product.id
         )
         const currentQuantity = cartItem ? cartItem.quantity : 0
-        const nextQuantity = orderQuantity(product, currentQuantity + orderStep(product))
-        if (nextQuantity <= currentQuantity) return
-        updateQuantity(product, nextQuantity)
+        updateQuantity(product, currentQuantity + 1)
         produtosAdicionados.add(product.id)
       }
     })
 
     // Mostrar feedback simplificado ao usuário
     const totalProdutos = produtosAdicionados.size
-    if (!totalProdutos) {
-      toast({ title: 'Nenhuma unidade adicional disponível nos itens selecionados.' })
-      return
-    }
     const buscaInfo = searchTerm ? ` que contêm "${searchTerm}"` : ''
 
     toast({
@@ -1668,10 +1658,6 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
           </div>
         )}
 
-        {unavailable.length > 0 && <div role="status" className="my-4 rounded-lg border border-amber-300 p-3 text-sm">
-          <p>{unavailable.length} item(ns) do carrinho ficaram indisponíveis. Eles não entram no total.</p>
-          <Button variant="outline" size="sm" onClick={() => unavailable.forEach(item => removeFromCart(item.product.id))}>Limpar seleção indisponível</Button>
-        </div>}
         <QuoteCart savings={tierSavings} cartItems={pricedCartItems} onClearCart={clearCart} checkoutPath={checkoutPath} />
 
         {/* Modal de Vídeo Explicativo de Qualidade VV (Lazy-Loaded) */}

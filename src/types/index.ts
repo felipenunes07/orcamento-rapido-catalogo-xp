@@ -7,7 +7,6 @@ export interface Product {
   valor: number
   imagem?: string
   promocao?: number // Novo campo para valor promocional
-  estoque?: number
   ativo?: string // Campo para status de exibição do produto
   // Mapa com todos os valores da linha, indexados pelo cabeçalho da coluna
   allColumns?: Record<string, string>

@@ -1,4 +1,3 @@
-import { availableQuantity, orderStep } from '../../services/catalogStock'
 import { unitPrice } from '../../services/customerPricing'
 import React from 'react'
 import { Product, CartItem } from '../../types'
@@ -33,14 +32,39 @@ const ProductGrid: React.FC<ProductGridProps> = ({
     return cartItems.find((item) => item.product.id === productId)
   }
 
+  const isDocDeCarga = (product: Product): boolean => {
+    return product.modelo.toUpperCase().includes('DOC DE CARGA')
+  }
+
   const handleIncrement = (product: Product) => {
-    const quantity = getCartItem(product.id)?.quantity || 0
-    onUpdateQuantity(product, quantity + orderStep(product))
+    const currentQuantity = getCartItem(product.id)?.quantity || 0
+
+    if (isDocDeCarga(product)) {
+      // Para DOC DE CARGA, incrementa em 5 unidades
+      onUpdateQuantity(product, currentQuantity + 5)
+    } else {
+      // Para outros produtos, incrementa normalmente
+      onUpdateQuantity(product, currentQuantity + 1)
+    }
   }
 
   const handleDecrement = (product: Product) => {
-    const quantity = getCartItem(product.id)?.quantity || 0
-    onUpdateQuantity(product, quantity - orderStep(product))
+    const currentQuantity = getCartItem(product.id)?.quantity || 0
+
+    if (isDocDeCarga(product)) {
+      // Para DOC DE CARGA, decrementa em 5 unidades, mas não permite ficar abaixo de 0
+      if (currentQuantity >= 5) {
+        onUpdateQuantity(product, currentQuantity - 5)
+      } else if (currentQuantity > 0) {
+        // Se for menor que 5 mas maior que 0, zera
+        onUpdateQuantity(product, 0)
+      }
+    } else {
+      // Para outros produtos, decrementa normalmente
+      if (currentQuantity > 0) {
+        onUpdateQuantity(product, currentQuantity - 1)
+      }
+    }
   }
 
   // Badge visual para últimas unidades
@@ -182,7 +206,6 @@ const ProductGrid: React.FC<ProductGridProps> = ({
                       <Input
                         type="number"
                         min="0"
-                        max={availableQuantity(product)}
                         value={quantity.toString()}
                         onChange={(e) => {
                           const newQuantity = parseInt(e.target.value) || 0
@@ -199,7 +222,6 @@ const ProductGrid: React.FC<ProductGridProps> = ({
                         variant="outline"
                         size="icon"
                         onClick={() => handleIncrement(product)}
-                        disabled={quantity + orderStep(product) > availableQuantity(product)}
                         className={`dark:border-gray-600 dark:bg-gray-800 dark:hover:bg-gray-700 dark:text-gray-100 ${
                           compactView ? 'h-7 w-7' : 'h-8 w-8'
                         }`}
@@ -319,7 +341,6 @@ const ProductGrid: React.FC<ProductGridProps> = ({
                       <Input
                         type="number"
                         min="0"
-                        max={availableQuantity(product)}
                         value={quantity.toString()}
                         onChange={(e) => {
                           const newQuantity = parseInt(e.target.value) || 0
@@ -332,7 +353,6 @@ const ProductGrid: React.FC<ProductGridProps> = ({
                         variant="outline"
                         size="icon"
                         onClick={() => handleIncrement(product)}
-                        disabled={quantity + orderStep(product) > availableQuantity(product)}
                         className="h-7 w-7 dark:border-gray-600 dark:bg-gray-700 dark:hover:bg-gray-600 dark:text-gray-100"
                       >
                         <Plus size={14} />

@@ -6,11 +6,10 @@ import { useCart } from '../context/CartContext'
 import { Button } from '@/components/ui/button'
 import { shareCompleteQuoteWithSavedQuote } from '../utils/pdf/exportFunctions'
 import { saveQuote } from '../services/quoteService'
-import { orderQuantity } from '../services/catalogStock'
 import { priceProducts, quoteSavings } from '../services/customerPricing'
 import { useCustomerAuth } from '../context/CustomerAuthContext'
 import { fetchCodePriceMapping, fetchProducts, isCatalogProductActive } from '../services/sheetService'
-import { CartItem, Product, QuoteData } from '../types'
+import { Product, QuoteData } from '../types'
 import { useToast } from '@/hooks/use-toast'
 import { CheckCircle } from 'lucide-react'
 
@@ -28,14 +27,14 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   catalogPath = '/catalogo',
   thankYouPath = '/obrigado',
 }) => {
-  const { cartItems, updateProductPrices, updateQuantity, removeFromCart } = useCart()
+  const { cartItems, updateProductPrices, removeFromCart } = useCart()
   const { user, tier, profileError, loading: authLoading } = useCustomerAuth()
   const navigate = useNavigate()
   const [savedQuote, setSavedQuote] = useState<QuoteData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isSending, setIsSending] = useState(false)
   const [saveError, setSaveError] = useState(false)
-  const [stockChanges, setStockChanges] = useState<{ item: CartItem; quantity: number }[]>([])
+  const [unavailable, setUnavailable] = useState<string[]>([])
   const [retrySave, setRetrySave] = useState(0)
   const [originalProducts, setOriginalProducts] = useState<Product[]>([])
   const [appliedCode, setAppliedCode] = useState('')
@@ -50,7 +49,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
     setIsLoading(true)
     setSavedQuote(null)
     setSaveError(false)
-    setStockChanges([])
+    setUnavailable([])
     const saveQuoteOnLoad = async () => {
       if (!cartItems.length) return
 
@@ -62,13 +61,9 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
         setAppliedCode(code)
         const products = priceProducts(baseProducts.filter(isCatalogProductActive), Boolean(user), tier, code, mapping)
         const bySku = new Map(products.map(product => [product.sku, product]))
-        const revised = cartItems.map(item => {
-          const product = bySku.get(item.product.sku)
-          return { item, quantity: product ? orderQuantity(product, item.quantity) : 0 }
-        })
-        const changes = revised.filter(({ item, quantity }) => quantity !== item.quantity || quantity === 0)
-        if (changes.length) {
-          setStockChanges(changes)
+        const missing = cartItems.filter(item => !bySku.has(item.product.sku))
+        if (missing.length) {
+          setUnavailable(missing.map(item => item.product.id))
           return
         }
         const pricedItems = cartItems.map(item => ({ ...item, product: bySku.get(item.product.sku)! }))
@@ -151,20 +146,12 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
     <Layout>
       <div className="container-custom py-8 bg-background">
         {profileError && <p role="status" className="mb-3 text-sm text-amber-700">{profileError}</p>}
-        {stockChanges.length > 0 && <div role="alert" className="mb-4 rounded-lg border border-amber-300 p-3">
-          <p>O estoque mudou. Revise os itens para continuar.</p>
-          <ul className="my-2 list-disc pl-5">
-            {stockChanges.map(({ item, quantity }) => <li key={item.product.sku}>{item.product.modelo} · {quantity ? `${item.quantity} → ${quantity} unidades` : 'indisponível'}</li>)}
-          </ul>
+        {unavailable.length > 0 && <div role="alert" className="mb-4 rounded-lg border border-amber-300 p-3">
+          <p>Estes itens não estão mais disponíveis para orçamento: {cartItems.filter(item => unavailable.includes(item.product.id)).map(item => item.product.modelo).join(', ')}.</p>
           <Button variant="outline" onClick={() => {
-            stockChanges.forEach(({ item, quantity }) => {
-              if (quantity) {
-                const available = originalProducts.find(product => product.sku === item.product.sku)
-                if (available) updateQuantity(available, quantity)
-              } else removeFromCart(item.product.id)
-            })
+            unavailable.forEach(removeFromCart)
             setRetrySave(value => value + 1)
-          }}>Atualizar carrinho com o estoque disponível</Button>
+          }}>Remover itens indisponíveis e atualizar orçamento</Button>
         </div>}
         {saveError && <div role="alert" className="mb-4 text-red-600">
           Não foi possível atualizar os preços e salvar. Volte ao catálogo ou tente novamente.
