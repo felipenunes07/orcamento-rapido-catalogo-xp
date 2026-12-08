@@ -227,7 +227,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
           </div>
           <QuoteSummary
             items={savedQuote.items}
-            comparison={(user ? tier < 5 : appliedCode) ? quoteSavings(savedQuote.items, originalProducts) : null}
+            comparison={(user ? tier !== 5 : appliedCode) ? quoteSavings(savedQuote.items, originalProducts) : null}
             discountLabel={user ? 'Seu desconto' : 'Desconto do código'}
           />
         </>}

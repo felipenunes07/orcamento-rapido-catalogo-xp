@@ -1,6 +1,7 @@
 import type { CartItem, Product } from '../types'
 
-export type PriceTier = 1 | 2 | 3 | 4 | 5
+export type SpecialPriceColumn = '0' | '-1' | '-2' | '5%' | '3%'
+export type PriceTier = 1 | 2 | 3 | 4 | 5 | SpecialPriceColumn
 
 export function parseSheetPrice(cell?: string): number | null {
   const value = cell?.trim().replace(/^R\$\s*/i, '')
@@ -12,7 +13,7 @@ export function parseSheetPrice(cell?: string): number | null {
   return null
 }
 
-// A planilha usa os cabeçalhos 1..4; mais 5 é o preço normal do catálogo.
+// O CRM seleciona uma coluna da planilha. +5 usa o preço base.
 export function applyCustomerTier(products: Product[], tier: PriceTier): Product[] {
   if (tier === 5) return products
   return products.map(product => {
@@ -24,13 +25,13 @@ export function applyCustomerTier(products: Product[], tier: PriceTier): Product
     const cell = header ? columns[header] : ''
     const value = parseSheetPrice(cell)
     // Baterias e produtos sem coluna diferenciada conservam o preço normal.
-    if (value === null || value <= 0 || value >= product.valor) return product
+    if (value === null || value <= 0) return product
     return { ...product, valor: value }
   })
 }
 
 export function effectiveTier(authenticated: boolean, tier?: PriceTier): PriceTier {
-  return authenticated ? tier || 5 : 5
+  return authenticated ? tier ?? 5 : 5
 }
 
 export function applyPriceReference(products: Product[], ref?: string): Product[] {

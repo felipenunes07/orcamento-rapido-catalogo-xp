@@ -1,7 +1,9 @@
 import { catalogAuth, catalogPasswordRequest } from '@/integrations/supabase/client'
+import type { SpecialPriceColumn } from './customerPricing'
 import type { Tables } from '@/integrations/supabase/types'
 
 export type CatalogProfile = Pick<Tables<'catalog_customers'>, 'id' | 'full_name' | 'email' | 'phone' | 'price_tier' | 'customer_code'> & {
+  price_column?: SpecialPriceColumn | null
   pricing_source?: 'manual' | 'loyalty' | 'default'
   orders_available?: boolean
   account_version?: string

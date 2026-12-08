@@ -50,7 +50,7 @@ Deno.serve(async request => {
     const { data: { user }, error } = await auth.auth.getUser(token)
     if (error || user?.role !== role) return reply(401, { error: 'Entre na sua conta novamente.' })
     const profile = await admin.from('catalog_customers')
-      .select('id,full_name,email,phone,price_tier,customer_code').eq('id', user.id).single()
+      .select('id,full_name,email,phone,price_tier,price_column,customer_code').eq('id', user.id).single()
     if (profile.error) return reply(503, { error: 'Não foi possível consultar sua tabela.' })
     return reply(200, profile.data)
   }
