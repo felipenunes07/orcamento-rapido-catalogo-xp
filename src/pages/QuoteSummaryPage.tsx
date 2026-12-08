@@ -28,7 +28,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   thankYouPath = '/obrigado',
 }) => {
   const { cartItems, updateProductPrices, removeFromCart } = useCart()
-  const { user, tier, profileError, loading: authLoading } = useCustomerAuth()
+  const { user, tier, profileError, loading: authLoading, checkPriceTier } = useCustomerAuth()
   const navigate = useNavigate()
   const [savedQuote, setSavedQuote] = useState<QuoteData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -119,10 +119,15 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
     if (!savedQuote || savedPricingKey !== pricingKey) return
     try {
       setIsSending(true)
+      if (user && await checkPriceTier() !== tier) {
+        toast({ title: 'Sua tabela foi atualizada', description: 'Confira o novo total antes de enviar.' })
+        return
+      }
       await shareCompleteQuoteWithSavedQuote(savedQuote, savedQuote.items)
       navigate(thankYouPath)
     } catch (error) {
       console.error('Erro ao compartilhar orçamento:', error)
+      toast({ title: 'Orçamento não enviado', description: 'Confira a conexão e tente novamente.', variant: 'destructive' })
     } finally {
       setIsSending(false)
     }
