@@ -33,6 +33,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   const [savedQuote, setSavedQuote] = useState<QuoteData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isSending, setIsSending] = useState(false)
+  const [shareReady, setShareReady] = useState<{ quote: QuoteData; until: number } | null>(null)
   const [saveError, setSaveError] = useState(false)
   const [unavailable, setUnavailable] = useState<string[]>([])
   const [retrySave, setRetrySave] = useState(0)
@@ -116,13 +117,22 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   }, [cartItems, navigate, catalogPath])
 
   const handleShareWhatsApp = async () => {
-    if (!savedQuote || savedPricingKey !== pricingKey) return
+    if (isSending || !savedQuote || savedPricingKey !== pricingKey) return
     try {
       setIsSending(true)
-      if (user && await checkPriceTier() !== tier) {
-        toast({ title: 'Sua tabela foi atualizada', description: 'Confira o novo total antes de enviar.' })
-        return
+      const recentlyChecked = shareReady?.quote === savedQuote && shareReady.until > Date.now()
+      if (user && !recentlyChecked) {
+        if (await checkPriceTier() !== tier) {
+          toast({ title: 'Sua tabela foi atualizada', description: 'Confira o novo total antes de enviar.' })
+          return
+        }
+        // Alguns navegadores exigem um novo gesto após uma consulta à rede.
+        if (!navigator.userActivation?.isActive) {
+          setShareReady({ quote: savedQuote, until: Date.now() + 10_000 })
+          return
+        }
       }
+      setShareReady(null)
       await shareCompleteQuoteWithSavedQuote(savedQuote, savedQuote.items)
       navigate(thankYouPath)
     } catch (error) {
@@ -146,6 +156,8 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
       </Layout>
     )
   }
+
+  const shareLabel = isSending ? 'Preparando…' : shareReady?.quote === savedQuote ? 'Abrir WhatsApp' : 'Enviar via WhatsApp'
 
   return (
     <Layout>
@@ -174,7 +186,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
             disabled={!savedQuote || isSending}
             className="btn-accent h-8 px-3 text-xs md:h-9 md:px-4 md:text-sm rounded-md"
           >
-            {isSending ? 'Enviando...' : 'Enviar via WhatsApp'}
+            {shareLabel}
           </Button>
         </div>
 
@@ -196,7 +208,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
             disabled={!savedQuote || isSending}
             className="btn-accent"
           >
-            {isSending ? 'Enviando...' : 'Enviar via WhatsApp'}
+            {shareLabel}
           </Button>
         </div>
       </div>
