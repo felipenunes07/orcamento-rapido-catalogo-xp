@@ -6,7 +6,11 @@ const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 const role = 'catalog_customer'
 const options = { auth: { autoRefreshToken: false, persistSession: false } }
 const admin = createClient(url, serviceKey, options)
-const allowedOrigin = 'https://orcamento-rapido-catalogo-xp.vercel.app'
+const allowedOrigins = new Set([
+  'https://www.xpfactory.com.br',
+  'https://xpfactory.com.br',
+  'https://orcamento-rapido-catalogo-xp.vercel.app',
+])
 
 function text(value: unknown, length: number) {
   return typeof value === 'string' ? value.trim().slice(0, length) : ''
@@ -26,7 +30,8 @@ async function digest(value: string) {
 Deno.serve(async request => {
   const origin = request.headers.get('origin')
   const headers = {
-    'Access-Control-Allow-Origin': allowedOrigin,
+    ...(origin && allowedOrigins.has(origin) ? { 'Access-Control-Allow-Origin': origin } : {}),
+    'Vary': 'Origin',
     'Access-Control-Allow-Headers': 'apikey, authorization, content-type, x-client-info',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Cache-Control': 'no-store',
@@ -34,7 +39,7 @@ Deno.serve(async request => {
   }
   const reply = (status: number, data: Record<string, unknown>) =>
     new Response(JSON.stringify(data), { status, headers })
-  if (origin && origin !== allowedOrigin) return reply(403, { error: 'Origem não permitida.' })
+  if (origin && !allowedOrigins.has(origin)) return reply(403, { error: 'Origem não permitida.' })
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
   if (request.method !== 'POST') return reply(405, { error: 'Método não permitido.' })
   const input = await request.json().catch(() => null)
