@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Layout from '../components/layout/Layout'
 import QuoteSummary from '../components/quote/QuoteSummary'
@@ -6,7 +6,9 @@ import { useCart } from '../context/CartContext'
 import { Button } from '@/components/ui/button'
 import { shareCompleteQuoteWithSavedQuote } from '../utils/pdf/exportFunctions'
 import { saveQuote } from '../services/quoteService'
-import { fetchProducts } from '../services/sheetService'
+import { priceProducts, quoteSavings } from '../services/customerPricing'
+import { useCustomerAuth } from '../context/CustomerAuthContext'
+import { fetchCodePriceMapping, fetchProducts, isCatalogProductActive } from '../services/sheetService'
 import { Product, QuoteData } from '../types'
 import { useToast } from '@/hooks/use-toast'
 import { CheckCircle } from 'lucide-react'
@@ -25,34 +27,51 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   catalogPath = '/catalogo',
   thankYouPath = '/obrigado',
 }) => {
-  const { cartItems } = useCart()
+  const { cartItems, updateProductPrices, removeFromCart } = useCart()
+  const { user, tier, profileError, loading: authLoading } = useCustomerAuth()
   const navigate = useNavigate()
   const [savedQuote, setSavedQuote] = useState<QuoteData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isSending, setIsSending] = useState(false)
+  const [saveError, setSaveError] = useState(false)
+  const [unavailable, setUnavailable] = useState<string[]>([])
+  const [retrySave, setRetrySave] = useState(0)
   const [originalProducts, setOriginalProducts] = useState<Product[]>([])
-  const [appliedCode, setAppliedCode] = useState<string>('')
-  const hasSaved = useRef(false)
+  const [appliedCode, setAppliedCode] = useState('')
+  const pricingKey = `${user?.id ?? 'visitante'}:${tier}`
+  const [savedPricingKey, setSavedPricingKey] = useState('')
   const { toast } = useToast()
 
   // Salvar orçamento no Supabase ao entrar na página
   useEffect(() => {
+    if (authLoading) return
+    let active = true
+    setIsLoading(true)
+    setSavedQuote(null)
+    setSaveError(false)
+    setUnavailable([])
     const saveQuoteOnLoad = async () => {
-      console.log('[QuoteSummary] saveQuoteOnLoad called, cartItems:', cartItems.length, 'hasSaved:', hasSaved.current)
-      if (cartItems.length === 0 || hasSaved.current) {
-        console.log('[QuoteSummary] Skipping save - cartItems empty or already saved')
-        if (cartItems.length > 0 && hasSaved.current) {
-          setIsLoading(false)
-        }
-        return
-      }
+      if (!cartItems.length) return
 
       try {
-        hasSaved.current = true
-        console.log('[QuoteSummary] Calling saveQuote...')
-        const quote = await saveQuote(cartItems)
-        console.log('[QuoteSummary] Quote saved successfully:', quote.number, quote.id)
+        const code = user ? '' : localStorage.getItem('appliedCode') || ''
+        const [baseProducts, mapping] = await Promise.all([fetchProductsFn(), code ? fetchCodePriceMapping() : Promise.resolve({})])
+        if (!active) return
+        setOriginalProducts(baseProducts)
+        setAppliedCode(code)
+        const products = priceProducts(baseProducts.filter(isCatalogProductActive), Boolean(user), tier, code, mapping)
+        const bySku = new Map(products.map(product => [product.sku, product]))
+        const missing = cartItems.filter(item => !bySku.has(item.product.sku))
+        if (missing.length) {
+          setUnavailable(missing.map(item => item.product.id))
+          return
+        }
+        const pricedItems = cartItems.map(item => ({ ...item, product: bySku.get(item.product.sku)! }))
+        updateProductPrices(products)
+        const quote = await saveQuote(pricedItems)
+        if (!active) return
         setSavedQuote(quote)
+        setSavedPricingKey(pricingKey)
         toast({
           title: (
             <div className="flex items-center gap-2">
@@ -72,40 +91,22 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
           className: "bg-white/40 backdrop-blur-xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] rounded-xl ring-1 ring-white/50",
         })
       } catch (error) {
+        if (!active) return
         console.error('[QuoteSummary] Error saving quote:', error)
-        hasSaved.current = false
+        setSaveError(true)
         toast({
           title: 'Erro ao salvar orçamento',
           description: 'Não foi possível salvar o orçamento. Tente novamente.',
           variant: 'destructive',
         })
       } finally {
-        setIsLoading(false)
+        if (active) setIsLoading(false)
       }
     }
 
-    saveQuoteOnLoad()
-  }, [cartItems])
-
-  // Carregar produtos originais para calcular desconto
-  useEffect(() => {
-    const loadOriginalProducts = async () => {
-      try {
-        const products = await fetchProductsFn()
-        setOriginalProducts(products)
-
-        // Verificar se há código aplicado no localStorage
-        const savedCode = localStorage.getItem('appliedCode')
-        if (savedCode) {
-          setAppliedCode(savedCode)
-        }
-      } catch (error) {
-        console.error('Error loading original products:', error)
-      }
-    }
-
-    loadOriginalProducts()
-  }, [])
+    void saveQuoteOnLoad()
+    return () => { active = false }
+  }, [authLoading, user?.id, tier, retrySave])
 
   // Redirect to catalog if cart is empty
   useEffect(() => {
@@ -115,10 +116,10 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   }, [cartItems, navigate, catalogPath])
 
   const handleShareWhatsApp = async () => {
-    if (!savedQuote) return
+    if (!savedQuote || savedPricingKey !== pricingKey) return
     try {
       setIsSending(true)
-      await shareCompleteQuoteWithSavedQuote(savedQuote, cartItems)
+      await shareCompleteQuoteWithSavedQuote(savedQuote, savedQuote.items)
       navigate(thankYouPath)
     } catch (error) {
       console.error('Erro ao compartilhar orçamento:', error)
@@ -127,32 +128,11 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
     }
   }
 
-  // Calcular total original (sem desconto)
-  const calculateOriginalTotal = () => {
-    if (originalProducts.length === 0) return 0
-
-    return cartItems.reduce((sum, item) => {
-      // Encontrar o produto original
-      const originalProduct = originalProducts.find(
-        (p) => p.id === item.product.id
-      )
-      if (!originalProduct) return sum
-
-      // Usar o preço original (sem desconto aplicado)
-      const unitPrice =
-        originalProduct.promocao && originalProduct.promocao > 0
-          ? Math.min(originalProduct.valor, originalProduct.promocao)
-          : originalProduct.valor
-
-      return sum + unitPrice * item.quantity
-    }, 0)
-  }
-
   if (cartItems.length === 0) {
     return null // Will redirect via useEffect
   }
 
-  if (isLoading) {
+  if (authLoading || isLoading || (savedQuote && savedPricingKey !== pricingKey)) {
     return (
       <Layout>
         <div className="container-custom py-8 text-center">
@@ -165,6 +145,18 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   return (
     <Layout>
       <div className="container-custom py-8 bg-background">
+        {profileError && <p role="status" className="mb-3 text-sm text-amber-700">{profileError}</p>}
+        {unavailable.length > 0 && <div role="alert" className="mb-4 rounded-lg border border-amber-300 p-3">
+          <p>Estes itens não estão mais disponíveis para orçamento: {cartItems.filter(item => unavailable.includes(item.product.id)).map(item => item.product.modelo).join(', ')}.</p>
+          <Button variant="outline" onClick={() => {
+            unavailable.forEach(removeFromCart)
+            setRetrySave(value => value + 1)
+          }}>Remover itens indisponíveis e atualizar orçamento</Button>
+        </div>}
+        {saveError && <div role="alert" className="mb-4 text-red-600">
+          Não foi possível atualizar os preços e salvar. Volte ao catálogo ou tente novamente.
+          <Button variant="outline" onClick={() => setRetrySave(value => value + 1)}>Tentar novamente</Button>
+        </div>}
         <div className="mb-6 flex items-center justify-between gap-3">
           <Link to={catalogPath} className="text-accent hover:underline">
             ← Voltar ao catálogo
@@ -181,18 +173,17 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
           </Button>
         </div>
 
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold">Orçamento #{savedQuote?.number}</h1>
-          <p className="text-muted-foreground">
-            Data: {new Date().toLocaleDateString('pt-BR')}
-          </p>
-        </div>
-
-        <QuoteSummary
-          items={cartItems}
-          appliedCode={appliedCode}
-          originalTotal={calculateOriginalTotal()}
-        />
+        {savedQuote && <>
+          <div className="mb-6">
+            <h1 className="text-2xl font-bold">Orçamento #{savedQuote.number}</h1>
+            <p className="text-muted-foreground">Data: {new Date(savedQuote.date).toLocaleDateString('pt-BR')}</p>
+          </div>
+          <QuoteSummary
+            items={savedQuote.items}
+            comparison={(user ? tier < 5 : appliedCode) ? quoteSavings(savedQuote.items, originalProducts) : null}
+            discountLabel={user ? 'Desconto da sua tabela' : 'Desconto do código'}
+          />
+        </>}
 
         <div className="mt-8 flex justify-center">
           <Button

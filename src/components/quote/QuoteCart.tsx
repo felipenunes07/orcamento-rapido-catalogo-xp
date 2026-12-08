@@ -2,6 +2,7 @@ import React from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { CartItem } from '../../types'
+import { quoteTotal } from '../../services/customerPricing'
 import { formatCurrency } from '../../utils/formatters'
 import { useIsMobile } from '../../hooks/use-mobile'
 import { X, ChevronUp, ChevronDown } from 'lucide-react'
@@ -10,17 +11,12 @@ interface QuoteCartProps {
   cartItems: CartItem[]
   onClearCart: () => void
   checkoutPath?: string
+  savings?: number
 }
 
-const QuoteCart: React.FC<QuoteCartProps> = ({ cartItems, onClearCart, checkoutPath = '/resumo' }) => {
+const QuoteCart: React.FC<QuoteCartProps> = ({ cartItems, onClearCart, checkoutPath = '/resumo', savings = 0 }) => {
   const totalItems = cartItems.reduce((sum, item) => sum + item.quantity, 0)
-  const totalValue = cartItems.reduce((sum, item) => {
-    const unitPrice =
-      item.product.promocao && item.product.promocao > 0
-        ? Math.min(item.product.valor, item.product.promocao)
-        : item.product.valor
-    return sum + unitPrice * item.quantity
-  }, 0)
+  const totalValue = quoteTotal(cartItems)
   const hasItems = cartItems.length > 0 && totalItems > 0
   const isMobile = useIsMobile()
   const [isMinimized, setIsMinimized] = React.useState(true)
@@ -60,6 +56,7 @@ const QuoteCart: React.FC<QuoteCartProps> = ({ cartItems, onClearCart, checkoutP
             >
               {totalItems} item(ns)
             </p>
+            {savings > 0 && <p className="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">Você economiza {formatCurrency(savings)}</p>}
           </div>
         </div>
 

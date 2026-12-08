@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
+import { useCustomerAuth } from '../context/CustomerAuthContext'
+import { priceProducts, quoteSavings } from '../services/customerPricing'
 import Layout from '../components/layout/Layout'
 import ProductGrid from '../components/catalog/ProductGrid'
 import QuoteCart from '../components/quote/QuoteCart'
 import { useCart } from '../context/CartContext'
-import { fetchProducts, fetchCodePriceMapping } from '../services/sheetService'
+import { fetchProducts, fetchCodePriceMapping, isCatalogProductActive } from '../services/sheetService'
 import { Product } from '../types'
 import { useToast } from '@/hooks/use-toast'
 import {
@@ -183,6 +185,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   pageTitle = 'Tabela de Produtos',
   catalogType = 'telas',
 }) => {
+  const { user, tier, profileError } = useCustomerAuth()
   const isBateria = catalogType === 'baterias'
   const [products, setProducts] = useState<Product[]>([])
   const [filteredProducts, setFilteredProducts] = useState<Product[]>([])
@@ -201,7 +204,8 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   const [showPromocaoOnly, setShowPromocaoOnly] = useState<boolean>(false)
   const [showDestaqueOnly, setShowDestaqueOnly] = useState<boolean>(false)
   const [showOutletOnly, setShowOutletOnly] = useState<boolean>(false)
-  const [codigo, setCodigo] = useState<string>('')
+  const [codigo, setCodigo] = useState(() => localStorage.getItem('appliedCode') ?? '')
+  const [codesLoaded, setCodesLoaded] = useState(false)
   const [codePriceMapping, setCodePriceMapping] = useState<
     Record<string, string>
   >({})
@@ -210,6 +214,19 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   const [showSelectedOnly, setShowSelectedOnly] = useState<boolean>(false)
   const [aroFilter, setAroFilter] = useState<string>('')
   const [isQualityVideoOpen, setIsQualityVideoOpen] = useState<boolean>(false)
+
+  const pricedProducts = useMemo(() => priceProducts(products, Boolean(user), tier, codigo, codePriceMapping),
+    [products, user?.id, tier, codigo, codePriceMapping])
+  const pricedBySku = useMemo(() => new Map(pricedProducts.map(product => [product.sku, product])), [pricedProducts])
+  const pricedCartItems = useMemo(() => cartItems.map(item => ({ ...item, product: pricedBySku.get(item.product.sku) ?? item.product })),
+    [cartItems, pricedBySku])
+  const visibleProducts = useMemo(() => filteredProducts.flatMap(({ sku }) => {
+    const product = pricedBySku.get(sku)
+    return product ? [product] : []
+  }), [filteredProducts, pricedBySku])
+  const tierSavings = user && tier < 5 ? quoteSavings(pricedCartItems, products)?.savings : undefined
+  useEffect(() => { updateProductPrices(pricedProducts) }, [pricedProducts])
+  useEffect(() => { if (user) { setCodigo(''); localStorage.removeItem('appliedCode') } }, [user?.id])
 
   // Helper para normalizar as URLs do Instagram para exibição em iframe (embed)
   const getInstagramEmbedUrl = (url: string) => {
@@ -332,14 +349,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
       // Extrair marcas únicas apenas dos produtos ativos
       if (data.length > 0) {
         // Primeiro, filtrar apenas produtos ativos
-        const activeProducts = data.filter((product) => {
-          const ativo = product.ativo
-            ? deburr(product.ativo).trim().toUpperCase()
-            : ''
-          return (
-            ativo === 'S' || ativo === 'ULTIMAS UNIDADES' || !product.ativo // fallback para produtos antigos sem campo
-          )
-        })
+        const activeProducts = data.filter(isCatalogProductActive)
 
         // Mapeamento de prefixos para nomes de marcas
         const brandMapping: Record<string, string> = {
@@ -517,28 +527,14 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
           'Falha ao carregar CODIGOPREÇO (continuando com preço base):',
           e
         )
-      })
-
-    // Carregar código aplicado do localStorage se existir
-    const savedCode = localStorage.getItem('appliedCode')
-    if (savedCode) {
-      setCodigo(savedCode)
-    }
+      }).finally(() => setCodesLoaded(true))
   }, [])
 
   // Efeito para filtrar produtos quando as seleções mudarem
   useEffect(() => {
-    let filtered = products
+    let filtered = pricedProducts
     // Regra de visibilidade: só exibe produtos ativos ou últimas unidades
-    filtered = filtered.filter((product) => {
-      // Normaliza o valor do campo ativo para evitar problemas de espaços, acentos e maiúsculas/minúsculas
-      const ativo = product.ativo
-        ? deburr(product.ativo).trim().toUpperCase()
-        : ''
-      return (
-        ativo === 'S' || ativo === 'ULTIMAS UNIDADES' || !product.ativo // fallback para produtos antigos sem campo
-      )
-    })
+    filtered = filtered.filter(isCatalogProductActive)
 
     // Filtrar por marcas selecionadas
     if (selectedBrands.length > 0 && isBateria) {
@@ -705,9 +701,9 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
     // Filtrar por itens selecionados (>1) se ativo
     if (showSelectedOnly) {
       const selectedIds = new Set(
-        cartItems.filter((ci) => ci.quantity > 0).map((ci) => ci.product.id)
+        pricedCartItems.filter((ci) => ci.quantity > 0).map((ci) => ci.product.sku)
       )
-      filtered = filtered.filter((p) => selectedIds.has(p.id))
+      filtered = filtered.filter((p) => selectedIds.has(p.sku))
     }
 
     // Filtrar por termo de busca
@@ -718,108 +714,18 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
       )
     }
 
-    // Aplicar código de preço, se existir
-    const normalizedCode = normalizeKey(codigo)
-    const ref = normalizedCode ? codePriceMapping[normalizedCode] : undefined
-    if (ref && filtered.length > 0) {
-      const headers = Object.keys(filtered[0].allColumns || {})
-
-      // 1) Referência percentual (ex.: "5%")
-      const percentMatch = ref.match(/^\s*(-?\d+(?:[\.,]\d+)?)\s*%\s*$/)
-      if (percentMatch) {
-        const percent = parseFloat(percentMatch[1].replace(',', '.'))
-
-        // Tentar uma coluna que contenha o percentual no nome (ex.: "Valor 5%")
-        const byHeader = findHeaderForRef(headers, ref)
-        if (byHeader) {
-          filtered = filtered.map((p) => {
-            const cell = (p.allColumns || {})[byHeader] || ''
-            const parsed = normalizeCurrencyToNumber(cell)
-            // Ajusta o valor via código, mas preserva o menor entre código e promoção
-            const codeValue = parsed !== null ? parsed : p.valor
-            const finalValue =
-              p.promocao && p.promocao > 0
-                ? Math.min(codeValue, p.promocao)
-                : codeValue
-            return { ...p, valor: finalValue }
-          })
-        } else {
-          // Fallback: aplica percentual sobre a coluna base de Valor
-          const priceHeaders = getPriceHeaders(headers)
-          const baseHeader =
-            priceHeaders[0] || findHeaderForRef(headers, 'valor')
-          if (baseHeader) {
-            const factor = 1 - percent / 100 // positivo = desconto
-            filtered = filtered.map((p) => {
-              const baseCell = (p.allColumns || {})[baseHeader] || ''
-              const baseParsed = normalizeCurrencyToNumber(baseCell)
-              if (baseParsed === null) return p
-              const codeValue = Math.max(0, baseParsed * factor)
-              const finalValue =
-                p.promocao && p.promocao > 0
-                  ? Math.min(codeValue, p.promocao)
-                  : codeValue
-              return { ...p, valor: finalValue }
-            })
-          }
-        }
-      } else {
-        // 2) Índice numérico relativo às colunas de preço (0, 1, 2, -1, -2)
-        const idx = parseInt(ref, 10)
-        const priceHeaders = getPriceHeaders(headers)
-        if (!Number.isNaN(idx) && priceHeaders.length > 0) {
-          const resolvedIndex = idx >= 0 ? idx : priceHeaders.length + idx
-          const headerToUse = priceHeaders[resolvedIndex] || priceHeaders[0]
-          filtered = filtered.map((p) => {
-            const cell = (p.allColumns || {})[headerToUse] || ''
-            const parsed = normalizeCurrencyToNumber(cell)
-            return { ...p, valor: parsed !== null ? parsed : p.valor }
-          })
-        } else {
-          // 3) Resolver por nome do cabeçalho (compatibilidade)
-          const headerToUse = findHeaderForRef(headers, ref)
-          if (headerToUse) {
-            filtered = filtered.map((p) => {
-              const cell = (p.allColumns || {})[headerToUse] || ''
-              const parsed = normalizeCurrencyToNumber(cell)
-              const codeValue = parsed !== null ? parsed : p.valor
-              const finalValue =
-                p.promocao && p.promocao > 0
-                  ? Math.min(codeValue, p.promocao)
-                  : codeValue
-              return { ...p, valor: finalValue }
-            })
-            filtered = filtered.map((p) => {
-              const cell = (p.allColumns || {})[headerToUse] || ''
-              const parsed = normalizeCurrencyToNumber(cell)
-              const codeValue = parsed !== null ? parsed : p.valor
-              const finalValue =
-                p.promocao && p.promocao > 0
-                  ? Math.min(codeValue, p.promocao)
-                  : codeValue
-              return { ...p, valor: finalValue }
-            })
-          }
-        }
-      }
-    }
-
     setFilteredProducts(filtered)
 
-    // Atualizar preços dos produtos no carrinho quando código for aplicado
-    if (cartItems.length > 0) {
-      updateProductPrices(filtered)
-    }
   }, [
     selectedBrands,
     selectedQualities,
-    products,
+    pricedProducts,
     searchTerm,
     showPromocaoOnly,
     showDestaqueOnly,
     showOutletOnly,
     showSelectedOnly,
-    cartItems,
+    pricedCartItems,
     codigo,
     codePriceMapping,
     aroFilter,
@@ -829,24 +735,24 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
 
   // Aviso quando um código válido for inserido e aplicado
   useEffect(() => {
+    if (user || !codesLoaded) return
     const normalized = normalizeKey(codigo)
-    if (!normalized) {
+    const ref = codePriceMapping[normalized]
+    if (!ref) {
       setLastNotifiedCode('')
       // Limpar código do localStorage quando código for removido
       localStorage.removeItem('appliedCode')
       return
     }
-    const ref = codePriceMapping[normalized]
-    if (ref && lastNotifiedCode !== normalized) {
+    localStorage.setItem('appliedCode', codigo)
+    if (lastNotifiedCode !== normalized) {
       toast({
         title: 'Código válido✅',
         description: 'Desconto ativado com sucesso!',
       })
       setLastNotifiedCode(normalized)
-      // Salvar código aplicado no localStorage
-      localStorage.setItem('appliedCode', codigo)
     }
-  }, [codigo, codePriceMapping])
+  }, [codigo, codePriceMapping, codesLoaded, user?.id])
 
   // Função para tentar novamente com delay se houver muitas tentativas
   const handleRetry = () => {
@@ -919,7 +825,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   // Nova função para selecionar 1 de cada modelo
   const handleSelectOneOfEachModel = () => {
     // Usar os produtos filtrados em vez de todos os produtos
-    const produtosFiltrados = filteredProducts
+    const produtosFiltrados = visibleProducts
 
     const modelosSelecionados = new Set<string>()
     const produtosAdicionados = new Set<string>()
@@ -1008,60 +914,8 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
 
   // Helpers (mantidos aqui para evitar dependência externa)
   const normalizeKey = (value: string) => deburr(value).toLowerCase().trim()
-  const normalizeHeader = (value: string) => deburr(value).toLowerCase().trim()
-  const normalizeCurrencyToNumber = (
-    input: string | undefined | null
-  ): number | null => {
-    if (!input || typeof input !== 'string') return null
-    const cleaned = input
-      .replace(/R\$/gi, '')
-      .replace(/[\s\u00A0]/g, '')
-      .replace(/[A-Za-z]/g, '')
-      .replace(/\./g, '')
-      .replace(',', '.')
-    const value = parseFloat(cleaned)
-    return Number.isFinite(value) ? value : null
-  }
-
-  const findHeaderForRef = (headers: string[], ref: string): string | null => {
-    if (!headers || headers.length === 0) return null
-    const nRef = normalizeKey(ref)
-
-    // 1) Correspondência exata pelo cabeçalho
-    const exact = headers.find((h) => normalizeHeader(h) === nRef)
-    if (exact) return exact
-
-    // 2) Cabeçalho que contenha 'valor' e o token da referência
-    const containsOnValor = headers.find((h) => {
-      const nh = normalizeHeader(h)
-      return nh.includes('valor') && nh.includes(nRef)
-    })
-    if (containsOnValor) return containsOnValor
-
-    // 3) Qualquer cabeçalho que contenha a referência
-    const anyContains = headers.find((h) => normalizeHeader(h).includes(nRef))
-    if (anyContains) return anyContains
-
-    return null
-  }
-
-  // Retorna a lista de cabeçalhos de preço, na ordem em que aparecem na planilha
-  const getPriceHeaders = (headers: string[]): string[] => {
-    const normalized = headers.map((h) => ({ h, n: normalizeHeader(h) }))
-    // Considera colunas que contenham a palavra "valor" (ou preço) como colunas de preço
-    const price = normalized
-      .filter(
-        (x) =>
-          x.n.includes('valor') ||
-          x.n.includes('preco') ||
-          x.n.includes('preço')
-      )
-      .map((x) => x.h)
-    return price
-  }
-
   // Itens selecionados com quantidade > 0
-  const selectedMoreThanOne = cartItems.filter((ci) => ci.quantity > 0)
+  const selectedMoreThanOne = pricedCartItems.filter((ci) => ci.quantity > 0)
   const selectedMoreThanOneUnits = selectedMoreThanOne.reduce(
     (sum, ci) => sum + ci.quantity,
     0
@@ -1069,6 +923,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
 
   return (
     <Layout>
+      {profileError && <p role="status" className="container-custom py-2 text-sm text-amber-700">{profileError}</p>}
       <div className="container-custom py-8 bg-background">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
@@ -1084,7 +939,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => downloadCatalogExcel(codigo, filteredProducts)}
+              onClick={() => downloadCatalogExcel(codigo, visibleProducts)}
               className="flex items-center gap-1 bg-green-50 hover:bg-green-100 text-green-700 border-green-200 hover:border-green-300"
             >
               <FileSpreadsheet className="h-4 w-4" />
@@ -1524,7 +1379,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
                       )}
                     </div>
                     {/* Badge de Desconto Ativo */}
-                    {codigo.trim() &&
+                    {!user && codigo.trim() &&
                       codePriceMapping[normalizeKey(codigo)] && (
                         <Badge
                           variant="outline"
@@ -1605,8 +1460,8 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
                       🏷️ Outlet
                     </Badge>
                     </>)}
-                    {/* Novo filtro: Código (estilo similar ao badge) */}
-                    <div
+                    {/* Contas cadastradas usam exclusivamente a tabela do CRM. */}
+                    {!user && <div
                       className={`
                         flex items-center gap-1.5 ml-2 min-w-0
                         text-[10px] md:text-xs
@@ -1630,7 +1485,9 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
                         value={codigo}
                         onChange={(e) => {
                           setCodigo(e.target.value)
-                          if (e.target.value === '') {
+                          if (codePriceMapping[normalizeKey(e.target.value)]) {
+                            localStorage.setItem('appliedCode', e.target.value)
+                          } else {
                             localStorage.removeItem('appliedCode')
                           }
                         }}
@@ -1655,7 +1512,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
                           <X className="h-4 w-4" />
                         </button>
                       )}
-                    </div>
+                    </div>}
                   </div>
                 </div>
               </div>
@@ -1770,7 +1627,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
               </Button>
             </div>
           </div>
-        ) : filteredProducts.length === 0 ? (
+        ) : visibleProducts.length === 0 ? (
           <div className="text-center py-12">
             <p>
               Nenhum produto encontrado
@@ -1793,7 +1650,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
         ) : (
           <div className="bg-background rounded-lg shadow-sm dark:border-gray-700">
             <ProductGrid
-              products={filteredProducts}
+              products={visibleProducts}
               cartItems={cartItems}
               onUpdateQuantity={updateQuantity}
               compactView={compactView}
@@ -1801,7 +1658,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
           </div>
         )}
 
-        <QuoteCart cartItems={cartItems} onClearCart={clearCart} checkoutPath={checkoutPath} />
+        <QuoteCart savings={tierSavings} cartItems={pricedCartItems} onClearCart={clearCart} checkoutPath={checkoutPath} />
 
         {/* Modal de Vídeo Explicativo de Qualidade VV (Lazy-Loaded) */}
         <Dialog open={isQualityVideoOpen} onOpenChange={setIsQualityVideoOpen}>

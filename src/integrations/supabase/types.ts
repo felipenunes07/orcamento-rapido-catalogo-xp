@@ -9,6 +9,28 @@ export type Json =
 export type Database = {
   public: {
     Tables: {
+      catalog_customers: {
+        Row: {
+          id: string
+          full_name: string
+          company: string
+          email: string | null
+          phone: string | null
+          email_verified: boolean
+          phone_verified: boolean
+          city: string
+          state: string
+          address: string
+          price_tier: 1 | 2 | 3 | 4 | 5
+          customer_code: string | null
+          created_at: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       orcamentos: {
         Row: {
           data_criacao: string | null

@@ -1,5 +1,7 @@
 import React from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import CustomerAccount from '../CustomerAccount'
+import { customerAccountsEnabled } from '@/context/CustomerAuthContext'
 import { ThemeToggle } from '@/components/theme-toggle'
 
 const Header: React.FC = () => {
@@ -15,7 +17,7 @@ const Header: React.FC = () => {
               alt="XP Logo"
               className="h-7 sm:h-8 w-auto max-w-[90px] sm:max-w-[130px] object-contain shrink-0 bg-white rounded-md p-1 dark:shadow-sm"
             />
-            <span className="font-medium text-sm sm:text-lg leading-tight">
+            <span className="font-medium text-sm sm:text-lg leading-tight hidden sm:block">
               <span className="bg-gradient-to-r from-gray-900 via-blue-700 to-blue-600 bg-clip-text text-transparent dark:from-gray-100 dark:via-blue-300 dark:to-blue-200">
                 Catálogo&nbsp;XP Orçamento
               </span>
@@ -23,6 +25,7 @@ const Header: React.FC = () => {
           </Link>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {customerAccountsEnabled && <CustomerAccount />}
             <ThemeToggle />
 
             {location.pathname !== '/' && (

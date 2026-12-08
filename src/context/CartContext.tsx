@@ -42,7 +42,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode; storageKey?: st
     if (isDocDeCarga(product)) {
       // Se for menor que 5, ajusta para 5
       if (quantity < 5) return 5;
-      
+
       // Arredonda para o múltiplo de 5 mais próximo
       const remainder = quantity % 5;
       return remainder === 0 ? quantity : quantity + (5 - remainder);
@@ -63,12 +63,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode; storageKey?: st
         // Update existing item
         const updatedItems = [...prevItems];
         const newQuantity = updatedItems[existingItemIndex].quantity + adjustedQuantity;
-        
+
         // Ajusta a quantidade total para DOC DE CARGA
-        const finalQuantity = isDocDeCarga(product) 
-          ? adjustQuantityForDocDeCarga(product, newQuantity) 
+        const finalQuantity = isDocDeCarga(product)
+          ? adjustQuantityForDocDeCarga(product, newQuantity)
           : newQuantity;
-        
+
         updatedItems[existingItemIndex] = {
           ...updatedItems[existingItemIndex],
           quantity: finalQuantity,
@@ -121,7 +121,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode; storageKey?: st
     setCartItems(prevItems => {
       const newItems = prevItems.map(item => {
         // Encontra o produto atualizado na lista de produtos
-        const updatedProduct = products.find(p => p.id === item.product.id)
+        const updatedProduct = products.find(p => p.sku === item.product.sku)
         if (updatedProduct) {
           // Atualiza o produto no carrinho com os novos valores
           return {
@@ -136,6 +136,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode; storageKey?: st
       const hasChanges = newItems.some((newItem, index) => {
         const oldItem = prevItems[index]
         return (
+          newItem.product.id !== oldItem.product.id ||
           newItem.product.valor !== oldItem.product.valor ||
           newItem.product.promocao !== oldItem.product.promocao ||
           newItem.product.qualidade !== oldItem.product.qualidade
