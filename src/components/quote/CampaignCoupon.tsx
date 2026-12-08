@@ -13,7 +13,10 @@ export default function CampaignCoupon({ quoteNumber, disabled = false }: { quot
   const accountId = user?.id
   const busy = couponBusy || disabled
   useEffect(() => {
-    if (!accountId) return
+    if (!accountId || activeCoupon) {
+      setOffers([])
+      return
+    }
     let active = true
     let request = 0
     const refresh = async () => {
@@ -56,6 +59,7 @@ export default function CampaignCoupon({ quoteNumber, disabled = false }: { quot
     }
   }
   if (!accountId) return null
+  const available = offers.filter(offer => offer.deadline > Date.now())
 
   return <section aria-label="Cupom de campanha" className="mb-4 rounded-xl border border-border bg-card p-4 sm:p-5">
     <h2 className="mb-3 flex items-center gap-2 font-semibold"><Ticket size={18} aria-hidden="true" /> Cupom de campanha</h2>
@@ -72,9 +76,9 @@ export default function CampaignCoupon({ quoteNumber, disabled = false }: { quot
         </label>
         <Button className="h-11" disabled={!code.trim() || busy}>Aplicar cupom</Button>
       </form>
-      {offers.length > 0 && <div className="mt-3">
+      {available.length > 0 && <div className="mt-3">
         <p className="mb-1 text-sm text-muted-foreground">Cupons da sua conta</p>
-        <div className="flex flex-wrap gap-2">{offers.map(offer =>
+        <div className="flex flex-wrap gap-2">{available.map(offer =>
           <Button key={offer.code} variant="outline" disabled={busy} onClick={() => { setCode(offer.code); void change('select', offer.code) }}>
             Usar cupom {offer.code}
           </Button>)}</div>
