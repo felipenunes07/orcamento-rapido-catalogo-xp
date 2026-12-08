@@ -2,16 +2,18 @@ import React, { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Layout from '../components/layout/Layout'
 import QuoteSummary from '../components/quote/QuoteSummary'
+import CampaignCoupon from '../components/quote/CampaignCoupon'
 import { useCart } from '../context/CartContext'
 import { Button } from '@/components/ui/button'
 import { shareCompleteQuoteWithSavedQuote } from '../utils/pdf/exportFunctions'
-import { saveQuote } from '../services/quoteService'
+import { pendingCampaignQuote, saveQuote } from '../services/quoteService'
 import { priceProducts, quoteSavings, unitPrice } from '../services/customerPricing'
 import { useCustomerAuth } from '../context/CustomerAuthContext'
 import { fetchCodePriceMapping, fetchProducts, isCatalogProductActive } from '../services/sheetService'
 import { Product, QuoteData } from '../types'
+import { previewCoupon, recordCouponUse } from '../services/catalogAccount'
+import { verifyQuoteCoupon } from '../services/quoteCoupon'
 import { useToast } from '@/hooks/use-toast'
-import { CheckCircle } from 'lucide-react'
 
 interface QuoteSummaryPageProps {
   // Função que busca os produtos originais (catálogo de telas/doc ou de baterias)
@@ -31,6 +33,13 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   const { user, tier, profileError, loading: authLoading, checkPriceTier } = useCustomerAuth()
   const navigate = useNavigate()
   const [savedQuote, setSavedQuote] = useState<QuoteData | null>(null)
+  const [campaignQuote, setCampaignQuote] = useState<{ baseId: string; quote: QuoteData } | null>(null)
+  const pendingCoupon = useRef<{ baseId: string; quote: QuoteData } | null>(null)
+  const couponLock = useRef(false)
+  const [couponBusy, setCouponBusy] = useState(false)
+  const [couponError, setCouponError] = useState('')
+  const catalog = catalogPath === '/baterias' ? 'baterias' : 'telas'
+  const visibleQuote = campaignQuote && campaignQuote.baseId === savedQuote?.id ? campaignQuote.quote : savedQuote
   const [isLoading, setIsLoading] = useState(true)
   const [isSending, setIsSending] = useState(false)
   const [shareReady, setShareReady] = useState<{ quote: QuoteData; until: number } | null>(null)
@@ -39,7 +48,8 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   const [retrySave, setRetrySave] = useState(0)
   const [originalProducts, setOriginalProducts] = useState<Product[]>([])
   const [appliedCode, setAppliedCode] = useState('')
-  const pricingKey = `${user?.id ?? 'visitante'}:${tier}`
+  const cartKey = JSON.stringify(cartItems.map(item => [item.product.sku, item.quantity]))
+  const pricingKey = `${user?.id ?? 'visitante'}:${tier}:${cartKey}`
   const [savedPricingKey, setSavedPricingKey] = useState('')
   const { toast } = useToast()
   const activeQuote = useRef<QuoteData | null>(null)
@@ -83,24 +93,6 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
         if (!active) return
         setSavedQuote(quote)
         setSavedPricingKey(pricingKey)
-        toast({
-          title: (
-            <div className="flex items-center gap-2">
-              <div className="flex items-center justify-center w-6 h-6 rounded-full bg-green-100/50 mr-1 shadow-inner">
-                <CheckCircle className="h-4 w-4 text-green-600" />
-              </div>
-              <span className="text-slate-800 text-base font-semibold tracking-wide drop-shadow-sm">
-                Orçamento Salvo!
-              </span>
-            </div>
-          ),
-          description: (
-            <div className="mt-1 ml-9 text-slate-600 font-medium">
-              Orçamento <span className="text-green-700 font-bold">#{quote.number}</span> foi salvo com sucesso. Agora envie pelo WhatsApp para XP.
-            </div>
-          ),
-          className: "bg-white/40 backdrop-blur-xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] rounded-xl ring-1 ring-white/50",
-        })
       } catch (error) {
         if (!active) return
         console.error('[QuoteSummary] Error saving quote:', error)
@@ -117,7 +109,41 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
 
     void saveQuoteOnLoad()
     return () => { active = false }
-  }, [authLoading, user?.id, tier, retrySave])
+  }, [authLoading, user?.id, tier, retrySave, cartKey])
+
+  const applyCoupon = async (code: string) => {
+    const base = savedQuote
+    if (!user || !base || couponLock.current || isSending || base !== activeQuote.current) return
+    couponLock.current = true
+    setCouponBusy(true)
+    setCouponError('')
+    setShareReady(null)
+    try {
+      const offer = await previewCoupon(user.id, catalog, code, base.items)
+      verifyQuoteCoupon(base.items, offer, code)
+      if (base !== activeQuote.current) return
+      const pending = pendingCoupon.current
+      const sameOffer = pending?.baseId === base.id && pending.quote.coupon?.code === offer.code &&
+        pending.quote.coupon.discountCents === offer.discountCents && pending.quote.coupon.quoteProof === offer.quoteProof
+      const attempt = pendingCampaignQuote(user.id, catalog, base.items, offer)
+      const quote = sameOffer ? pending.quote : attempt.restore() ?? await saveQuote(base.items, offer)
+      if (base !== activeQuote.current) return
+      attempt.remember(quote)
+      pendingCoupon.current = { baseId: base.id, quote }
+      const recorded = await recordCouponUse(user.id, catalog, quote, offer)
+      verifyQuoteCoupon(quote.items, recorded, code)
+      if (recorded.totalCents !== offer.totalCents || recorded.quoteProof !== offer.quoteProof || !recorded.useId) {
+        throw new Error('Confira o cupom novamente antes de enviar.')
+      }
+      attempt.clear()
+      if (base === activeQuote.current) setCampaignQuote({ baseId: base.id, quote })
+    } catch (cause) {
+      if (base === activeQuote.current) setCouponError(cause instanceof Error ? cause.message : 'Não foi possível aplicar o cupom.')
+    } finally {
+      couponLock.current = false
+      setCouponBusy(false)
+    }
+  }
 
   // Redirect to catalog if cart is empty
   useEffect(() => {
@@ -127,10 +153,10 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   }, [cartItems, navigate, catalogPath])
 
   const handleShareWhatsApp = async () => {
-    if (isSending || !savedQuote || savedPricingKey !== pricingKey) return
+    if (isSending || couponLock.current || couponError || !savedQuote || !visibleQuote || savedPricingKey !== pricingKey) return
     try {
       setIsSending(true)
-      const recentlyChecked = shareReady?.quote === savedQuote && shareReady.until > Date.now()
+      const recentlyChecked = !visibleQuote.coupon && shareReady?.quote === savedQuote && shareReady.until > Date.now()
       if (!recentlyChecked) {
         if (user && await checkPriceTier() !== tier) {
           toast({ title: 'Os preços foram atualizados', description: 'Confira o novo total antes de enviar.' })
@@ -150,6 +176,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
           return !current || unitPrice(current) !== unitPrice(item.product)
         })) {
           setShareReady(null)
+          if (visibleQuote.coupon) setCouponError('Os preços mudaram. Aplique o cupom novamente para conferir o desconto.')
           setSavedQuote(null)
           setRetrySave(value => value + 1)
           toast({ title: 'Os preços do catálogo foram atualizados', description: 'Confira o novo total antes de enviar.' })
@@ -157,16 +184,25 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
         }
         setOriginalProducts(baseProducts)
         // Alguns navegadores exigem um novo gesto após uma consulta à rede.
-        if (!navigator.userActivation?.isActive) {
+        if (visibleQuote.coupon && user) {
+          const current = await previewCoupon(user.id, catalog, visibleQuote.coupon.code, visibleQuote.items)
+          verifyQuoteCoupon(visibleQuote.items, current, visibleQuote.coupon.code)
+          if (current.totalCents !== visibleQuote.coupon.totalCents || current.quoteProof !== visibleQuote.coupon.quoteProof) {
+            throw new Error('O benefício mudou. Confira o novo desconto antes de enviar.')
+          }
+          if (activeQuote.current !== savedQuote) return
+        }
+        if (!visibleQuote.coupon && !navigator.userActivation?.isActive) {
           setShareReady({ quote: savedQuote, until: Date.now() + 10_000 })
           return
         }
       }
       setShareReady(null)
-      await shareCompleteQuoteWithSavedQuote(savedQuote, savedQuote.items)
-      navigate(thankYouPath)
+      const shared = await shareCompleteQuoteWithSavedQuote(visibleQuote, visibleQuote.items)
+      if (shared !== false) navigate(thankYouPath)
     } catch (error) {
       console.error('Erro ao compartilhar orçamento:', error)
+      if (visibleQuote.coupon && activeQuote.current === savedQuote) setCouponError(error instanceof Error ? error.message : 'Não foi possível validar o cupom.')
       toast({ title: 'Orçamento não enviado', description: 'Confira a conexão e tente novamente.', variant: 'destructive' })
     } finally {
       setIsSending(false)
@@ -213,21 +249,25 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
           <Button
             onClick={handleShareWhatsApp}
             size="sm"
-            disabled={!savedQuote || isSending}
+            disabled={!savedQuote || isSending || couponBusy || Boolean(couponError)}
             className="btn-accent h-8 px-3 text-xs md:h-9 md:px-4 md:text-sm rounded-md"
           >
             {shareLabel}
           </Button>
         </div>
 
-        {savedQuote && <>
+        {visibleQuote && <>
           <div className="mb-6">
-            <h1 className="text-2xl font-bold">Orçamento #{savedQuote.number}</h1>
-            <p className="text-muted-foreground">Data: {new Date(savedQuote.date).toLocaleDateString('pt-BR')}</p>
+            <h1 className="text-2xl font-bold">Orçamento #{visibleQuote.number}</h1>
+            <p className="text-muted-foreground">Salvo em {new Date(visibleQuote.date).toLocaleDateString('pt-BR')}</p>
           </div>
+          {user && <CampaignCoupon key={user.id} accountId={user.id} coupon={visibleQuote.coupon} quoteNumber={visibleQuote.number}
+            busy={couponBusy || isSending} error={couponError} onApply={applyCoupon}
+            onRemove={() => { setCampaignQuote(null); setCouponError(''); setShareReady(null) }} />}
           <QuoteSummary
-            items={savedQuote.items}
-            comparison={(user ? tier !== 5 : appliedCode) ? quoteSavings(savedQuote.items, originalProducts) : null}
+            items={visibleQuote.items}
+            coupon={visibleQuote.coupon}
+            comparison={(user ? tier !== 5 : appliedCode) ? quoteSavings(visibleQuote.items, originalProducts) : null}
             discountLabel={user ? 'Seu desconto' : 'Desconto do código'}
           />
         </>}
@@ -235,7 +275,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
         <div className="mt-8 flex justify-center">
           <Button
             onClick={handleShareWhatsApp}
-            disabled={!savedQuote || isSending}
+            disabled={!savedQuote || isSending || couponBusy || Boolean(couponError)}
             className="btn-accent"
           >
             {shareLabel}
@@ -246,5 +286,8 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   )
 }
 
-export default QuoteSummaryPage
+export default function QuoteSummaryRoute(props: QuoteSummaryPageProps) {
+  const { user } = useCustomerAuth()
+  return <QuoteSummaryPage key={user?.id ?? 'visitante'} {...props} />
+}
 

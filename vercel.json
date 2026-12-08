@@ -12,6 +12,9 @@
     { "source": "/api/catalog-auth/auth/v1/logout", "destination": "https://gxvxgpwdgkeskttasrfz.supabase.co/auth/v1/logout" },
     { "source": "/api/catalog-account/profile", "destination": "https://xpcrm-crm-backend.f0dgeg.easypanel.host/api/catalog-account/profile" },
     { "source": "/api/catalog-account/orders", "destination": "https://xpcrm-crm-backend.f0dgeg.easypanel.host/api/catalog-account/orders" },
+    { "source": "/api/catalog-account/coupons/available", "destination": "https://xpcrm-crm-backend.f0dgeg.easypanel.host/api/catalog-account/coupons/available" },
+    { "source": "/api/catalog-account/coupons/preview", "destination": "https://xpcrm-crm-backend.f0dgeg.easypanel.host/api/catalog-account/coupons/preview" },
+    { "source": "/api/catalog-account/coupons/use", "destination": "https://xpcrm-crm-backend.f0dgeg.easypanel.host/api/catalog-account/coupons/use" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

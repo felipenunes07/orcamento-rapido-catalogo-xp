@@ -6,16 +6,16 @@ import { CartItem, Product, QuoteData } from '../../types'
 import PdfOrcamento from './PdfOrcamento'
 import { formatCurrency } from '../formatters'
 import * as XLSX from 'xlsx'
-import { saveQuote, getShareableQuoteLink } from '../../services/quoteService'
+import { saveQuote, quoteWorkbook } from '../../services/quoteService'
 import { toast } from '@/components/ui/sonner'
 import { fetchProducts, fetchCodePriceMapping, isCatalogProductActive } from '../../services/sheetService'
 
 // Função para baixar o PDF
-export const downloadPdf = async (items: CartItem[]): Promise<void> => {
-  const quote = await saveQuote(items);
+export const downloadPdf = async (source: CartItem[] | QuoteData): Promise<void> => {
+  const quote = Array.isArray(source) ? await saveQuote(source) : source;
   const filename = `orcamento-${quote.number}-${new Date().toISOString().split('T')[0]}.pdf`;
   
-  const blob = await pdf(<PdfOrcamento items={items} quoteNumber={quote.number} />).toBlob()
+  const blob = await pdf(<PdfOrcamento quote={quote} />).toBlob()
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
@@ -29,7 +29,11 @@ export const downloadPdf = async (items: CartItem[]): Promise<void> => {
 }
 
 // Função para compartilhar via WhatsApp
-export const shareCompleteQuote = async (items: CartItem[]): Promise<void> => {
+export const shareCompleteQuote = async (items: CartItem[] | QuoteData): Promise<void> => {
+  if (!Array.isArray(items)) {
+    await shareCompleteQuoteWithSavedQuote(items, items.items)
+    return
+  }
   const quote = await saveQuote(items);
   
   let message = `📋 *Orçamento #${quote.number} - Catálogo Orçamento Fácil* 📋\n\n`;
@@ -153,7 +157,7 @@ export const shareCompleteQuote = async (items: CartItem[]): Promise<void> => {
 }
 
 // Função para compartilhar via WhatsApp usando um orçamento já salvo (sem duplicar no Supabase)
-export const shareCompleteQuoteWithSavedQuote = async (quote: QuoteData, items: CartItem[]): Promise<void> => {
+export const shareCompleteQuoteWithSavedQuote = async (quote: QuoteData, items: CartItem[]): Promise<boolean | void> => {
   let message = `📋 *Orçamento #${quote.number} - Catálogo Orçamento Fácil* 📋\n\n`;
 
   // Add items to the message
@@ -166,8 +170,12 @@ export const shareCompleteQuoteWithSavedQuote = async (quote: QuoteData, items: 
   });
 
   // Add total
-  const total = quoteTotal(items);
-  message += `*Total: ${formatCurrency(total)}*\n\n`;
+  if (quote.coupon) {
+    message += `Subtotal: ${formatCurrency(quote.coupon.subtotalCents / 100)}\n`;
+    message += `Cupom ${quote.coupon.code}: − ${formatCurrency(quote.coupon.discountCents / 100)}\n`;
+    message += `Referência do orçamento: ${quote.id}\n`;
+  }
+  message += `*Total: ${formatCurrency(quote.total)}*\n\n`;
 
   // Adicionar link do Excel se disponível
   if (quote.excelLink) {
@@ -177,6 +185,11 @@ export const shareCompleteQuoteWithSavedQuote = async (quote: QuoteData, items: 
   // URL encode the message
   const encodedMessage = encodeURIComponent(message);
   
+  // A validação do cupom pode consumir o gesto exigido para abrir uma nova janela.
+  if (quote.coupon && navigator.userActivation && !navigator.userActivation.isActive) {
+    window.location.assign(`https://wa.me/?text=${encodedMessage}`);
+    return false;
+  }
   // Detectar o navegador e dispositivo
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream;
   const isAndroid = /Android/.test(navigator.userAgent);
@@ -206,6 +219,7 @@ export const shareCompleteQuoteWithSavedQuote = async (quote: QuoteData, items: 
         toast.success(`Orçamento #${quote.number} compartilhado`);
         return;
       } catch (shareError) {
+        if (shareError instanceof Error && shareError.name === 'AbortError') return false;
         console.log('Share API falhou, usando método alternativo', shareError);
       }
     }
@@ -259,31 +273,9 @@ export const shareCompleteQuoteWithSavedQuote = async (quote: QuoteData, items: 
 }
 
 // Função para baixar como Excel
-export const downloadExcel = async (items: CartItem[]): Promise<void> => {
-  const quote = await saveQuote(items);
-  const filename = quote.excelFilename;
-  
-  const wsData = [
-    ['Orçamento #', quote.number.toString()],
-    ['Data', new Date().toLocaleDateString('pt-BR')],
-    [''],
-    ['Produto', 'Cor', 'Qualidade', 'Valor Unitário', 'Quantidade', 'Subtotal'],
-    ...items.map((item) => {
-      const price = unitPrice(item.product)
-      return [
-        item.product.modelo,
-        item.product.cor,
-        item.product.qualidade,
-        price,
-        item.quantity,
-        price * item.quantity,
-      ]
-    }),
-  ];
-  const ws = XLSX.utils.aoa_to_sheet(wsData);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Orçamento');
-  XLSX.writeFile(wb, filename);
+export const downloadExcel = async (source: CartItem[] | QuoteData): Promise<void> => {
+  const quote = Array.isArray(source) ? await saveQuote(source) : source;
+  XLSX.writeFile(quoteWorkbook(quote), quote.excelFilename);
   
   toast.success(`Orçamento #${quote.number} salvo e baixado em Excel`);
 }
@@ -354,8 +346,8 @@ export const downloadCatalogExcel = async (code?: string, productsToExport?: Pro
 }
 
 // Helpers replicados para processar colunas de preço
-export const shareExcelViaWhatsApp = async (items: CartItem[]): Promise<void> => {
-  const quote = await saveQuote(items);
+export const shareExcelViaWhatsApp = async (source: CartItem[] | QuoteData): Promise<void> => {
+  const quote = Array.isArray(source) ? await saveQuote(source) : source;
 
   // Detectar o navegador e dispositivo (movido para o topo da função para uso em ambos os blocos)
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream;
@@ -367,6 +359,7 @@ export const shareExcelViaWhatsApp = async (items: CartItem[]): Promise<void> =>
     let message = `📋 *Orçamento #${quote.number} - Catálogo Orçamento Fácil* 📋\n\n`;
     message += `Segue o link do orçamento em formato Excel:\n\n`;
     message += quote.excelLink;
+    if (quote.coupon) message += `\nCupom ${quote.coupon.code}: − ${formatCurrency(quote.coupon.discountCents / 100)}\nReferência do orçamento: ${quote.id}`;
     message += `\n\n*Total: ${formatCurrency(quote.total)}*`;
 
     // URL encode the message
@@ -462,24 +455,7 @@ export const shareExcelViaWhatsApp = async (items: CartItem[]): Promise<void> =>
     // Fallback para o método antigo se não houver link do Excel
     const filename = quote.excelFilename;
     
-    const wsData = [
-      ['Orçamento #', quote.number.toString()],
-      ['Data', new Date().toLocaleDateString('pt-BR')],
-      [''],
-      ['Produto', 'Cor', 'Qualidade', 'Valor Unitário', 'Quantidade', 'Subtotal'],
-      ...items.map((item) => [
-        item.product.modelo,
-        item.product.cor,
-        item.product.qualidade,
-        unitPrice(item.product),
-        item.quantity,
-        unitPrice(item.product) * item.quantity,
-      ]),
-    ];
-    const ws = XLSX.utils.aoa_to_sheet(wsData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Orçamento');
-    XLSX.writeFile(wb, filename);
+    XLSX.writeFile(quoteWorkbook(quote), filename);
 
     let whatsappMessageInstruction = '';
     let toastMessageInstruction = '';
