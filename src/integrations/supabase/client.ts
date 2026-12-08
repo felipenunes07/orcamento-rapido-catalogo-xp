@@ -30,6 +30,8 @@ export async function catalogPasswordRequest<T>(
     },
     body: JSON.stringify(body),
     signal: options?.signal ?? AbortSignal.timeout(15_000),
+  }).catch(() => {
+    throw new Error('Não foi possível conectar ao catálogo. Confira a internet e tente novamente.')
   });
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) {

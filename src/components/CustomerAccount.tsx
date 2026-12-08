@@ -1,19 +1,26 @@
 import { useState, type FormEvent } from 'react'
+import { ChevronDown, CircleAlert, Eye, EyeOff, LogOut, Mail, Smartphone, Tag, UserRound } from 'lucide-react'
 import { catalogAuth, catalogPasswordRequest } from '@/integrations/supabase/client'
 import { useCustomerAuth } from '@/context/CustomerAuthContext'
 import { useToast } from '@/hooks/use-toast'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { toast } from '@/components/ui/sonner'
+
+const inputClass = 'h-11 rounded-xl border-slate-300 bg-background px-3 text-base dark:border-slate-600'
+const labelClass = 'block space-y-1.5 text-sm font-medium'
+const primaryClass = 'h-11 w-full rounded-xl bg-blue-700 font-semibold text-white hover:bg-blue-800 dark:bg-blue-500 dark:text-slate-950 dark:hover:bg-blue-400'
 
 export default function CustomerAccount() {
   const { dismiss } = useToast()
-  const { user, profile, signOut, loading } = useCustomerAuth()
+  const { user, profile, signOut, loading, profileError } = useCustomerAuth()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<'login' | 'signup'>('login')
   const [method, setMethod] = useState<'email' | 'phone'>('email')
   const [busy, setBusy] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -29,6 +36,7 @@ export default function CustomerAccount() {
       })
       const session = await catalogAuth.auth.setSession(tokens)
       if (session.error) throw new Error('Não foi possível salvar o acesso. Entre com sua senha novamente.')
+      setShowPassword(false)
       if (mode === 'login') setOpen(false)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível concluir. Tente novamente.')
@@ -40,62 +48,162 @@ export default function CustomerAccount() {
   function changeMode(next: typeof mode) {
     setMode(next)
     setShowHelp(false)
+    setShowPassword(false)
     setError('')
   }
 
-  return <>
-    <Button variant="outline" size="sm" disabled={loading} onClick={() => { dismiss(); setOpen(true) }}>{user ? 'Minha conta' : 'Entrar / cadastrar'}</Button>
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{user ? 'Minha conta' : mode === 'signup' ? 'Criar cadastro' : 'Entrar no Orçamento Fácil'}</DialogTitle>
-          <DialogDescription>O cadastro é opcional. Você pode consultar preços e montar orçamentos sem entrar.</DialogDescription>
-        </DialogHeader>
-        {user ? <div className="space-y-3">
-          <p className="font-medium">{profile?.full_name || 'Seu cadastro'}</p>
-          {profile && <p className="text-sm">Cadastro: {profile.email || profile.phone}</p>}
-          {!profile?.customer_code && <p className="text-sm">Avise a equipe XP que você se cadastrou para vincular seu CL e consultar sua condição comercial.</p>}
-          <p className="text-xs text-muted-foreground">Seu acesso permanece salvo neste navegador até você sair ou limpar os dados.</p>
-          <Button variant="outline" disabled={busy} onClick={async () => {
-            setBusy(true)
-            setError('')
-            try {
-              await signOut()
-              setOpen(false)
-              changeMode('login')
-            } catch {
-              setError('Não foi possível sair. Tente novamente.')
-            } finally {
-              setBusy(false)
-            }
-          }}>Sair desta conta</Button>
-        </div> : <form onSubmit={submit} className="space-y-3">
-          <div className="flex gap-2">
-            <Button type="button" aria-pressed={method === 'email'} disabled={busy} variant={method === 'email' ? 'default' : 'outline'} onClick={() => { setMethod('email'); setError('') }}>E-mail</Button>
-            <Button type="button" aria-pressed={method === 'phone'} disabled={busy} variant={method === 'phone' ? 'default' : 'outline'} onClick={() => { setMethod('phone'); setError('') }}>Telefone</Button>
-          </div>
-          <label className="block text-sm">{method === 'email' ? 'E-mail' : 'Telefone com DDD'}<Input key={method} name="identifier" type={method === 'email' ? 'email' : 'tel'} autoComplete="username" maxLength={method === 'email' ? 254 : 20} required /></label>
-          <label className="block text-sm">Senha<Input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} maxLength={72} required /></label>
-          {mode === 'signup' && <>
-            <label className="block text-sm">Seu nome<Input name="full_name" autoComplete="name" minLength={2} maxLength={120} required /></label>
-            <label className="block text-sm">Loja / empresa (opcional)<Input name="company" autoComplete="organization" maxLength={160} /></label>
-            {method === 'email' && <label className="block text-sm">WhatsApp com DDD<Input name="contact_phone" type="tel" autoComplete="tel" maxLength={20} required /></label>}
-            <div className="grid grid-cols-[1fr_80px] gap-2">
-              <label className="block text-sm">Cidade (opcional)<Input name="city" autoComplete="address-level2" maxLength={100} /></label>
-              <label className="block text-sm">UF<Input name="state" autoComplete="address-level1" pattern="[A-Za-z]{2}" maxLength={2} /></label>
+  async function leaveAccount() {
+    setBusy(true)
+    setError('')
+    try {
+      await signOut()
+      setOpen(false)
+      changeMode('login')
+    } catch {
+      setError('Não foi possível sair. Tente novamente.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const isSignup = mode === 'signup'
+  const accountLabel = user ? 'Minha conta' : 'Entrar / cadastrar'
+  const title = user ? 'Minha conta' : isSignup ? 'Criar cadastro' : 'Entrar no Orçamento Fácil'
+  const errorMessage = error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+    <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+    {error}
+  </p>
+
+  return <Dialog open={open} onOpenChange={setOpen}>
+    <DialogTrigger asChild>
+      <Button
+        size="sm"
+        className="h-11 gap-2 rounded-full bg-blue-700 px-3.5 font-semibold text-white hover:bg-blue-800 dark:bg-blue-500 dark:text-slate-950 dark:hover:bg-blue-400"
+        aria-label={accountLabel}
+        disabled={loading}
+        onClick={() => {
+          dismiss()
+          toast.dismiss()
+        }}
+      >
+        <UserRound className="h-4 w-4" aria-hidden="true" />
+        {user ? 'Minha conta' : 'Entrar'}
+      </Button>
+    </DialogTrigger>
+    <DialogContent className="flex max-h-[92dvh] w-full max-w-[29rem] flex-col gap-0 overflow-hidden border-slate-200 p-0 shadow-2xl dark:border-slate-700 max-sm:bottom-0 max-sm:top-auto max-sm:translate-y-0 max-sm:rounded-t-3xl max-sm:data-[state=open]:slide-in-from-bottom-8 max-sm:data-[state=open]:slide-in-from-left-0 max-sm:data-[state=closed]:slide-out-to-bottom-8 max-sm:data-[state=closed]:slide-out-to-left-0 sm:w-[calc(100%-2rem)] sm:rounded-3xl [&>button]:right-3 [&>button]:top-3 [&>button]:grid [&>button]:h-11 [&>button]:w-11 [&>button]:place-items-center [&>button]:rounded-full">
+      <DialogHeader className="shrink-0 space-y-1.5 border-b border-blue-100 bg-blue-50 px-5 py-5 pr-12 text-left dark:border-slate-700 dark:bg-slate-900 sm:px-6 sm:pr-12">
+        <span className="mb-1 grid h-9 w-9 place-items-center rounded-xl bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200">
+          <UserRound className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <DialogTitle className="text-xl leading-tight sm:text-2xl">{title}</DialogTitle>
+        <DialogDescription>
+          {user
+            ? 'Consulte o contato cadastrado e a tabela ativa para sua conta.'
+            : isSignup
+              ? 'Escolha um contato e crie sua senha.'
+              : 'Entre com o contato que você usou no cadastro.'}
+        </DialogDescription>
+      </DialogHeader>
+      <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6">
+        {user ? <div className="space-y-4">
+          {profile && <>
+            <div>
+              <p className="break-words text-lg font-semibold">{profile.full_name}</p>
+              <p className="break-all text-sm text-muted-foreground">{profile.email || profile.phone}</p>
             </div>
-            <label className="block text-sm">Endereço (opcional)<Input name="address" autoComplete="street-address" maxLength={300} /></label>
-            <p className="text-xs text-muted-foreground">Depois de criar sua conta, avise a equipe XP para vincular seu cadastro.</p>
+            <div className="flex items-center gap-3 rounded-2xl border border-blue-100 bg-blue-50 p-4 dark:border-slate-700 dark:bg-slate-900">
+              <Tag className="h-5 w-5 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Sua tabela de preços</p>
+                <p className="font-semibold">Tabela +{profile.price_tier}</p>
+              </div>
+            </div>
+            {!profile.customer_code && <p className="text-sm text-muted-foreground">Avise a equipe XP para vincular seu cadastro e liberar sua condição comercial.</p>}
           </>}
-          <Button className="w-full" disabled={busy}>{busy ? 'Aguarde...' : mode === 'signup' ? 'Criar cadastro' : 'Entrar'}</Button>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="link" disabled={busy} onClick={() => changeMode(mode === 'signup' ? 'login' : 'signup')}>{mode === 'signup' ? 'Já tenho cadastro' : 'Criar cadastro'}</Button>
-            {mode === 'login' && <Button type="button" variant="link" disabled={busy} aria-expanded={showHelp} onClick={() => setShowHelp(!showHelp)}>Esqueci minha senha</Button>}
+          {profileError && <p role="status" className="text-sm text-muted-foreground">{profileError}</p>}
+          {errorMessage}
+          <Button type="button" variant="outline" className="h-11 w-full justify-center gap-2 rounded-xl" disabled={busy} onClick={leaveAccount}>
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            Sair desta conta
+          </Button>
+        </div> : <>
+          <form onSubmit={submit} className="space-y-4">
+            <div role="group" aria-label="Forma de acesso" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+              <Button
+                type="button" variant="ghost" aria-pressed={method === 'email'} disabled={busy}
+                className="h-10 gap-2 rounded-lg aria-pressed:bg-background aria-pressed:text-blue-800 aria-pressed:shadow-sm dark:aria-pressed:text-blue-200"
+                onClick={() => { setMethod('email'); setError('') }}
+              ><Mail className="h-4 w-4" aria-hidden="true" /> E-mail</Button>
+              <Button
+                type="button" variant="ghost" aria-pressed={method === 'phone'} disabled={busy}
+                className="h-10 gap-2 rounded-lg aria-pressed:bg-background aria-pressed:text-blue-800 aria-pressed:shadow-sm dark:aria-pressed:text-blue-200"
+                onClick={() => { setMethod('phone'); setError('') }}
+              ><Smartphone className="h-4 w-4" aria-hidden="true" /> Telefone</Button>
+            </div>
+            <label className={labelClass}>
+              <span>{method === 'email' ? 'E-mail' : 'Telefone com DDD'}</span>
+              <Input key={method} className={inputClass} name="identifier" type={method === 'email' ? 'email' : 'tel'} autoComplete="username" maxLength={method === 'email' ? 254 : 20} required />
+            </label>
+            <div className="space-y-1.5">
+              <label htmlFor="catalog-account-password" className="block text-sm font-medium">Senha</label>
+              <div className="relative">
+                <Input id="catalog-account-password" className={inputClass + ' pr-12'} name="password" type={showPassword ? 'text' : 'password'} autoComplete={isSignup ? 'new-password' : 'current-password'} minLength={8} maxLength={72} required />
+                <Button type="button" variant="ghost" size="icon" className="absolute inset-y-0 right-0 h-11 w-11 rounded-xl" aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'} onClick={() => setShowPassword(!showPassword)}>
+                  {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                </Button>
+              </div>
+              {isSignup
+                ? <p className="text-xs text-muted-foreground">Use pelo menos 8 caracteres.</p>
+                : <Button type="button" variant="link" className="h-auto px-0 py-2 text-blue-800 dark:text-blue-300" disabled={busy} aria-expanded={showHelp} onClick={() => setShowHelp(!showHelp)}>Esqueci minha senha</Button>}
+              {showHelp && <p className="rounded-xl bg-muted p-3 text-sm">Fale com a equipe XP para recuperar seu acesso.</p>}
+            </div>
+            {isSignup && <>
+              <label className={labelClass}>
+                <span>Seu nome</span>
+                <Input className={inputClass} name="full_name" autoComplete="name" minLength={2} maxLength={120} required />
+              </label>
+              {method === 'email' && <label className={labelClass}>
+                <span>WhatsApp com DDD</span>
+                <Input className={inputClass} name="contact_phone" type="tel" autoComplete="tel" maxLength={20} required />
+              </label>}
+              <details className="group rounded-xl border border-border px-3">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                  Loja e endereço <span className="ml-auto text-xs font-normal text-muted-foreground">Opcional</span>
+                  <ChevronDown className="h-4 w-4 group-open:rotate-180" aria-hidden="true" />
+                </summary>
+                <div className="space-y-3 pb-3">
+                  <label className={labelClass}>
+                    <span>Loja / empresa</span>
+                    <Input className={inputClass} name="company" autoComplete="organization" maxLength={160} />
+                  </label>
+                  <div className="grid grid-cols-[minmax(0,1fr)_70px] gap-2">
+                    <label className={labelClass}>
+                      <span>Cidade</span>
+                      <Input className={inputClass} name="city" autoComplete="address-level2" maxLength={100} />
+                    </label>
+                    <label className={labelClass}>
+                      <span>UF</span>
+                      <Input className={inputClass} name="state" autoComplete="address-level1" pattern="[A-Za-z]{2}" maxLength={2} onInvalid={event => event.currentTarget.closest('details')?.setAttribute('open', '')} />
+                    </label>
+                  </div>
+                  <label className={labelClass}>
+                    <span>Endereço</span>
+                    <Input className={inputClass} name="address" autoComplete="street-address" maxLength={300} />
+                  </label>
+                </div>
+              </details>
+            </>}
+            {errorMessage}
+            <Button className={primaryClass} disabled={busy}>{busy ? 'Aguarde…' : isSignup ? 'Criar cadastro' : 'Entrar'}</Button>
+          </form>
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-border pt-2">
+            <Button type="button" variant="link" className="px-1 text-blue-800 dark:text-blue-300" disabled={busy} onClick={() => changeMode(isSignup ? 'login' : 'signup')}>
+              {isSignup ? 'Já tenho cadastro' : 'Criar cadastro'}
+            </Button>
+            <Button type="button" variant="link" className="px-1 text-muted-foreground" disabled={busy} onClick={() => setOpen(false)}>Continuar sem entrar</Button>
           </div>
-          {showHelp && <p className="text-sm">Fale com a equipe XP para recuperar seu acesso.</p>}
-        </form>}
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-      </DialogContent>
-    </Dialog>
-  </>
+        </>}
+      </div>
+    </DialogContent>
+  </Dialog>
 }
