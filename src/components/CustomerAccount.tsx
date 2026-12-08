@@ -77,6 +77,7 @@ export default function CustomerAccount() {
   </p>
 
   return <Dialog open={open} onOpenChange={next => {
+    setError('')
     setOpen(next)
     if (!next) {
       setShowPassword(false)
@@ -107,7 +108,7 @@ export default function CustomerAccount() {
             ? profile?.full_name || 'Pedidos e tabela de preços.'
             : isSignup
               ? 'Use seu e-mail ou telefone e escolha uma senha.'
-              : 'Entre para consultar sua tabela e seus pedidos.'}
+              : 'O login é opcional. Entre para consultar sua tabela e seus pedidos.'}
         </DialogDescription>
       </DialogHeader>
       <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6">
@@ -213,9 +214,11 @@ export default function CustomerAccount() {
             {errorMessage}
             <Button className={primaryClass} disabled={busy}>{busy ? 'Aguarde…' : isSignup ? 'Criar cadastro' : 'Entrar'}</Button>
           </form>
-          <Button type="button" variant="ghost" className="h-11 w-full rounded-xl text-muted-foreground" disabled={busy} onClick={() => setOpen(false)}>Continuar como visitante</Button>
         </>}
       </div>
+      {!user && <div className="shrink-0 border-t border-border px-5 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <Button type="button" variant="ghost" className="h-11 w-full rounded-xl" disabled={busy} onClick={() => setOpen(false)}>Continuar como visitante</Button>
+      </div>}
     </DialogContent>
   </Dialog>
 }
