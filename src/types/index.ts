@@ -17,6 +17,15 @@ export interface CartItem {
   quantity: number
 }
 
+export interface QuoteCoupon {
+  code: string
+  name: string
+  quoteProof: string
+  subtotalCents: number
+  discountCents: number
+  totalCents: number
+}
+
 export interface QuoteData {
   id: string
   number: number
@@ -25,4 +34,5 @@ export interface QuoteData {
   date: string
   excelFilename: string
   excelLink?: string
+  coupon?: QuoteCoupon
 }

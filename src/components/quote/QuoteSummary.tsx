@@ -1,5 +1,5 @@
 import React from 'react'
-import { CartItem } from '../../types'
+import { CartItem, QuoteCoupon } from '../../types'
 import {
   Table,
   TableBody,
@@ -15,12 +15,14 @@ interface QuoteSummaryProps {
   items: CartItem[]
   comparison: { standardTotal: number; savings: number } | null
   discountLabel: string
+  coupon?: QuoteCoupon
 }
 
 const QuoteSummary: React.FC<QuoteSummaryProps> = ({
   items,
   comparison,
   discountLabel,
+  coupon,
 }) => {
   const stripQualityFromModel = (modelo: string, qualidade?: string) => {
     if (!modelo) return ''
@@ -160,8 +162,13 @@ const QuoteSummary: React.FC<QuoteSummaryProps> = ({
           </dl>
         )}
 
+        {coupon && <dl className="ml-auto mb-3 grid max-w-xs grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm tabular-nums">
+          <dt className="text-left text-muted-foreground">Subtotal das peças</dt><dd>{formatCurrency(subtotal)}</dd>
+          <dt className="text-left font-semibold text-emerald-700">Cupom {coupon.code}</dt>
+          <dd className="font-semibold text-emerald-700">− {formatCurrency(coupon.discountCents / 100)}</dd>
+        </dl>}
         <div className="text-lg font-bold">
-          Total: {formatCurrency(subtotal)}
+          Total: {formatCurrency(coupon ? coupon.totalCents / 100 : subtotal)}
         </div>
       </div>
     </div>

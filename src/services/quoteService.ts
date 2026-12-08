@@ -1,6 +1,5 @@
 
-import { CartItem, QuoteData } from '../types';
-import { formatCurrency } from '../utils/formatters';
+import { CartItem, QuoteCoupon, QuoteData } from '../types';
 import { supabase } from "@/integrations/supabase/client";
 import * as XLSX from 'xlsx';
 import { quoteTotal, unitPrice } from './customerPricing';
@@ -8,6 +7,31 @@ import { quoteTotal, unitPrice } from './customerPricing';
 // Local storage key to store quotes
 const QUOTES_STORAGE_KEY = 'quotes_database';
 const BUCKET_NAME = 'excel_orcamentos';
+
+// Uma resposta perdida em /use pode ter sido confirmada no CRM. Repetir sempre com o mesmo orçamento.
+export function pendingCampaignQuote(accountId: string, catalog: string, items: CartItem[], coupon: QuoteCoupon) {
+  const key = `xp-cupom-pendente:${accountId}:${catalog}`
+  const cart = JSON.stringify(items.map(({ product, quantity }) => [product.sku, quantity, unitPrice(product), product.promocao ?? null]))
+  const signature = JSON.stringify([cart, coupon.code, coupon.quoteProof, coupon.subtotalCents, coupon.discountCents])
+  return {
+    restore(): QuoteData | null {
+      try {
+        const record = JSON.parse(sessionStorage.getItem(key) || 'null')
+        if (record?.signature !== signature || !Number.isSafeInteger(record.number) || record.number < 1 ||
+          typeof record.id !== 'string' || !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(record.id)) return null
+        const excelFilename = `orcamento-${record.number}-${record.id}.xlsx`
+        return { id: record.id, number: record.number, date: record.date, coupon, items, total: coupon.totalCents / 100,
+          excelFilename, excelLink: record.hasExcel ? supabase.storage.from(BUCKET_NAME).getPublicUrl(excelFilename).data.publicUrl : undefined }
+      } catch { return null }
+    },
+    remember(quote: QuoteData) {
+      try { sessionStorage.setItem(key, JSON.stringify({ signature, id: quote.id, number: quote.number, date: quote.date, hasExcel: Boolean(quote.excelLink) })) } catch { /* Armazenamento indisponível. A tela ainda mantém a tentativa. */ }
+    },
+    clear() {
+      try { sessionStorage.removeItem(key) } catch { /* Sem armazenamento. */ }
+    },
+  }
+}
 
 // Get the next available quote number
 export const getNextQuoteNumber = async (): Promise<number> => {
@@ -59,13 +83,10 @@ export const getStoredQuotes = (): QuoteData[] => {
   }
 };
 
-// Create Excel file and upload to Supabase Storage
-async function createAndUploadExcel(quote: QuoteData): Promise<string | null> {
-  try {
-    // Create workbook
-    const wsData = [
+export function quoteWorkbook(quote: QuoteData) {
+  const wsData = [
       ['Orçamento #', quote.number.toString()],
-      ['Data', new Date().toLocaleDateString('pt-BR')],
+      ['Data', new Date(quote.date).toLocaleDateString('pt-BR')],
       [''],
       ['SKU', 'Produto', 'Cor', 'Qualidade', 'Valor Unitário', 'Quantidade', 'Subtotal'],
       ...quote.items.map((item) => {
@@ -81,15 +102,25 @@ async function createAndUploadExcel(quote: QuoteData): Promise<string | null> {
         ]
       }),
       [''],
+      ...(quote.coupon ? [
+        ['Subtotal', '', '', '', '', '', quote.coupon.subtotalCents / 100],
+        ['Cupom ' + quote.coupon.code, '', '', '', '', '', -quote.coupon.discountCents / 100],
+        ['Referência do orçamento', quote.id],
+      ] : []),
       ['Total:', '', '', '', '', '', quote.total],
     ];
     
-    const ws = XLSX.utils.aoa_to_sheet(wsData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Orçamento');
-    
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Orçamento');
+  return wb;
+}
+
+// Create Excel file and upload to Supabase Storage
+async function createAndUploadExcel(quote: QuoteData): Promise<string | null> {
+  try {
     // Convert to binary
-    const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const excelBuffer = XLSX.write(quoteWorkbook(quote), { bookType: 'xlsx', type: 'array' });
     const excelBlob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     
     // Upload to Supabase Storage
@@ -120,24 +151,26 @@ async function createAndUploadExcel(quote: QuoteData): Promise<string | null> {
 }
 
 // Save a new quote to Supabase and local storage
-export const saveQuote = async (items: CartItem[]): Promise<QuoteData> => {
+export const saveQuote = async (items: CartItem[], coupon?: QuoteCoupon): Promise<QuoteData> => {
   try {
     // Get the next quote number
     const quoteNumber = await getNextQuoteNumber();
     
     // Calculate total
-    const total = quoteTotal(items);
+    const total = coupon ? coupon.totalCents / 100 : quoteTotal(items);
 
     // Create the quote object
-    const excelFilename = `orcamento-${quoteNumber}.xlsx`;
+    const id = crypto.randomUUID();
+    const excelFilename = coupon ? `orcamento-${quoteNumber}-${id}.xlsx` : `orcamento-${quoteNumber}.xlsx`;
     
     const newQuote: QuoteData = {
-      id: crypto.randomUUID(),
+      id,
       number: quoteNumber,
       items,
       total,
       date: new Date().toISOString(),
-      excelFilename
+      excelFilename,
+      ...(coupon ? { coupon } : {}),
     };
 
     // Upload Excel file and get public URL
@@ -147,8 +180,11 @@ export const saveQuote = async (items: CartItem[]): Promise<QuoteData> => {
     const { data: supabaseData, error: supabaseError } = await supabase
       .from('orcamentos')
       .insert({
+        id,
         numero: quoteNumber,
-        items: items.map(({ product, quantity }) => ({ product: { ...product }, quantity })),
+        items: items.map(({ product, quantity }, index) => ({
+          product: { ...product }, quantity, ...(coupon && index === 0 ? { couponCode: coupon.code, couponProof: coupon.quoteProof } : {}),
+        })),
         total: total,
         excel_filename: excelFilename,
         excel_link: excelLink
@@ -157,6 +193,7 @@ export const saveQuote = async (items: CartItem[]): Promise<QuoteData> => {
       .single();
     
     if (supabaseError) {
+      if (coupon) throw new Error('Não foi possível salvar o orçamento com cupom. Tente novamente.')
       console.error('Error saving quote to Supabase:', supabaseError);
       // Fall back to local storage if Supabase fails
       return saveToLocalStorage(newQuote);
@@ -169,10 +206,11 @@ export const saveQuote = async (items: CartItem[]): Promise<QuoteData> => {
       
       // Still save to localStorage as a backup
       saveToLocalStorage(newQuote);
-    }
+    } else if (coupon) throw new Error('Não foi possível confirmar o orçamento com cupom.')
     
     return newQuote;
   } catch (error) {
+    if (coupon) throw error;
     console.error('Failed to save quote:', error);
     // Fall back to local storage if there's an exception
     const quoteNumber = getNextLocalQuoteNumber();

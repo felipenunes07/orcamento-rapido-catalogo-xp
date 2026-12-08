@@ -1,6 +1,7 @@
 import { catalogAuth, catalogPasswordRequest } from '@/integrations/supabase/client'
 import type { SpecialPriceColumn } from './customerPricing'
 import type { Tables } from '@/integrations/supabase/types'
+import type { CartItem, QuoteCoupon, QuoteData } from '../types'
 
 export type CatalogProfile = Pick<Tables<'catalog_customers'>, 'id' | 'full_name' | 'email' | 'phone' | 'price_tier' | 'customer_code'> & {
   price_column?: SpecialPriceColumn | null
@@ -64,4 +65,38 @@ export async function getCatalogProfile(accountId: string, signal: AbortSignal, 
 export async function getCatalogOrders(accountId: string, signal: AbortSignal) {
   const token = await tokenFor(accountId)
   return requestAccount<{ orders: CatalogOrder[] }>('orders', token, signal)
+}
+
+export type CouponCatalog = 'telas' | 'baterias'
+export interface AvailableCoupon { code: string; name: string; endsAt: string }
+
+async function couponRequest<T>(accountId: string, action: 'available' | 'preview' | 'use', body?: object): Promise<T> {
+  const token = await tokenFor(accountId)
+  const response = await fetch('/api/catalog-account/coupons/' + action, {
+    method: body ? 'POST' : 'GET', cache: 'no-store', signal: AbortSignal.timeout(20_000),
+    headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  }).catch(() => { throw new Error('Confira a conexão e tente consultar o cupom novamente.') })
+  const data = await response.json().catch(() => null)
+  if (!response.ok || !data) throw new Error(data?.message || 'Não foi possível consultar o cupom. Tente novamente.')
+  return data as T
+}
+
+export function availableCoupons(accountId: string) {
+  return couponRequest<{ coupons: AvailableCoupon[] }>(accountId, 'available')
+}
+
+function couponCart(catalog: CouponCatalog, code: string, items: CartItem[]) {
+  return { catalog, code, items: items.map(({ product, quantity }) => ({ sku: product.sku, quantity })) }
+}
+
+export function previewCoupon(accountId: string, catalog: CouponCatalog, code: string, items: CartItem[]) {
+  return couponRequest<QuoteCoupon>(accountId, 'preview', couponCart(catalog, code, items))
+}
+
+export function recordCouponUse(accountId: string, catalog: CouponCatalog, quote: QuoteData, coupon: QuoteCoupon) {
+  return couponRequest<QuoteCoupon & { useId: string }>(accountId, 'use', {
+    ...couponCart(catalog, coupon.code, quote.items), quoteId: quote.id, quoteNumber: quote.number,
+    expectedDiscountCents: coupon.discountCents, expectedTotalCents: coupon.totalCents,
+  })
 }
