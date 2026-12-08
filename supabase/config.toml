@@ -1,1 +1,4 @@
 project_id = "gxvxgpwdgkeskttasrfz"
+
+[functions.catalog-password]
+verify_jwt = false
