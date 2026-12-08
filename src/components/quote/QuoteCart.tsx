@@ -12,9 +12,10 @@ interface QuoteCartProps {
   onClearCart: () => void
   checkoutPath?: string
   savings?: number
+  priceStatus?: string
 }
 
-const QuoteCart: React.FC<QuoteCartProps> = ({ cartItems, onClearCart, checkoutPath = '/resumo', savings = 0 }) => {
+const QuoteCart: React.FC<QuoteCartProps> = ({ cartItems, onClearCart, checkoutPath = '/resumo', savings = 0, priceStatus }) => {
   const totalItems = cartItems.reduce((sum, item) => sum + item.quantity, 0)
   const totalValue = quoteTotal(cartItems)
   const hasItems = cartItems.length > 0 && totalItems > 0
@@ -56,7 +57,7 @@ const QuoteCart: React.FC<QuoteCartProps> = ({ cartItems, onClearCart, checkoutP
             >
               {totalItems} item(ns)
             </p>
-            {savings > 0 && <p className="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">Você economiza {formatCurrency(savings)}</p>}
+            {!priceStatus && savings > 0 && <p className="mt-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">Você economiza {formatCurrency(savings)}</p>}
           </div>
         </div>
 
@@ -64,7 +65,7 @@ const QuoteCart: React.FC<QuoteCartProps> = ({ cartItems, onClearCart, checkoutP
         {!isMobile ? (
           <div className="flex items-center gap-4">
             <span className="text-3xl font-bold text-accent dark:text-blue-400">
-              {formatCurrency(totalValue)}
+              {priceStatus || formatCurrency(totalValue)}
             </span>
 
             <div className="flex gap-3">
@@ -97,7 +98,7 @@ const QuoteCart: React.FC<QuoteCartProps> = ({ cartItems, onClearCart, checkoutP
                   isMinimized ? 'text-lg' : 'text-3xl'
                 } font-bold text-accent md:mb-0 mb-0 md:text-right dark:text-blue-400`}
               >
-                {formatCurrency(totalValue)}
+                {priceStatus || formatCurrency(totalValue)}
               </div>
 
               <div className="md:hidden flex items-center justify-center w-8 h-8 -mr-1 dark:text-gray-300">

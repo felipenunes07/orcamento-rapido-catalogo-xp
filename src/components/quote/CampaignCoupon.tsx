@@ -3,35 +3,72 @@ import { Ticket } from 'lucide-react'
 import { availableCoupons, type AvailableCoupon } from '@/services/catalogAccount'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import type { QuoteCoupon } from '../../types'
+import { useCustomerAuth } from '../../context/CustomerAuthContext'
 
-interface Props {
-  accountId: string
-  quoteNumber: number
-  coupon?: QuoteCoupon
-  busy: boolean
-  error: string
-  onApply: (code: string) => void
-  onRemove: () => void
-}
-
-export default function CampaignCoupon({ accountId, coupon, quoteNumber, busy, error, onApply, onRemove }: Props) {
+export default function CampaignCoupon({ quoteNumber, disabled = false }: { quoteNumber?: number; disabled?: boolean }) {
+  const { user, activeCoupon, couponBusy, changeCoupon, checkAccountPricing } = useCustomerAuth()
   const [code, setCode] = useState('')
-  const [offers, setOffers] = useState<AvailableCoupon[]>([])
+  const [error, setError] = useState('')
+  const [offers, setOffers] = useState<(AvailableCoupon & { deadline: number })[]>([])
+  const accountId = user?.id
+  const busy = couponBusy || disabled
   useEffect(() => {
+    if (!accountId || activeCoupon) {
+      setOffers([])
+      return
+    }
     let active = true
-    void availableCoupons(accountId).then(({ coupons }) => { if (active) setOffers(coupons) }).catch(() => {})
-    return () => { active = false }
-  }, [accountId])
-  const remove = () => { setCode(''); onRemove() }
+    let request = 0
+    const refresh = async () => {
+      const version = ++request
+      const started = Date.now()
+      try {
+        const { coupons, serverNow } = await availableCoupons(accountId)
+        if (!active || version !== request) return
+        const offset = serverNow ? Date.parse(serverNow) - started : 0
+        setOffers(coupons.map(offer => ({ ...offer, deadline: Date.parse(offer.endsAt) - offset }))
+          .filter(offer => offer.deadline > Date.now()))
+      } catch { if (active && version === request) setOffers([]) }
+    }
+    const visible = () => { if (!document.hidden) void refresh() }
+    void refresh()
+    window.addEventListener('focus', visible)
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      active = false
+      window.removeEventListener('focus', visible)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [accountId, activeCoupon?.code])
+  useEffect(() => {
+    if (!offers.length) return
+    const remaining = Math.min(...offers.map(offer => offer.deadline)) - Date.now()
+    const timer = window.setTimeout(() => setOffers(current => current.filter(offer => offer.deadline > Date.now())),
+      Math.min(Math.max(0, remaining), 2_147_000_000))
+    return () => window.clearTimeout(timer)
+  }, [offers])
+  async function change(action: 'select' | 'clear', value: string) {
+    if (busy) return
+    setError('')
+    try {
+      await changeCoupon(action, value)
+      setCode('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível atualizar seu cupom.')
+      void checkAccountPricing().catch(() => {})
+    }
+  }
+  if (!accountId) return null
+  const available = offers.filter(offer => offer.deadline > Date.now())
 
   return <section aria-label="Cupom de campanha" className="mb-4 rounded-xl border border-border bg-card p-4 sm:p-5">
     <h2 className="mb-3 flex items-center gap-2 font-semibold"><Ticket size={18} aria-hidden="true" /> Cupom de campanha</h2>
-    {coupon ? <div className="flex flex-wrap items-center justify-between gap-3">
-      <p role="status" className="text-sm"><strong>{coupon.code}</strong> aplicado ao orçamento #{quoteNumber}.</p>
-      <Button variant="outline" disabled={busy} onClick={remove}>Remover cupom</Button>
+    {activeCoupon ? <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="text-sm"><p role="status"><strong>{activeCoupon.code}</strong>{quoteNumber ? ` aplicado ao orçamento #${quoteNumber}.` : ' ativo na sua conta.'}</p>
+        <p className="text-muted-foreground">Válido até {new Date(activeCoupon.endsAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p></div>
+      <Button variant="outline" disabled={busy} onClick={() => void change('clear', activeCoupon.code)}>Remover cupom</Button>
     </div> : <>
-      <form onSubmit={event => { event.preventDefault(); if (code.trim() && !busy) onApply(code.trim().toUpperCase()) }}
+      <form onSubmit={event => { event.preventDefault(); if (code.trim()) void change('select', code.trim().toUpperCase()) }}
         className="flex flex-wrap items-end gap-2">
         <label className="min-w-[10rem] flex-1 text-sm font-medium">Código do cupom
           <Input autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={64}
@@ -39,19 +76,15 @@ export default function CampaignCoupon({ accountId, coupon, quoteNumber, busy, e
         </label>
         <Button className="h-11" disabled={!code.trim() || busy}>Aplicar cupom</Button>
       </form>
-      {offers.length > 0 && <div className="mt-3">
+      {available.length > 0 && <div className="mt-3">
         <p className="mb-1 text-sm text-muted-foreground">Cupons da sua conta</p>
-        <div className="flex flex-wrap gap-2">{offers.map(offer =>
-          <Button key={offer.code} variant="outline" disabled={busy} onClick={() => { setCode(offer.code); onApply(offer.code) }}>
+        <div className="flex flex-wrap gap-2">{available.map(offer =>
+          <Button key={offer.code} variant="outline" disabled={busy} onClick={() => { setCode(offer.code); void change('select', offer.code) }}>
             Usar cupom {offer.code}
           </Button>)}</div>
       </div>}
     </>}
-    {busy && <p role="status" className="mt-2 text-sm text-muted-foreground">Conferindo cupom…</p>}
-    {error && <div className="mt-3 space-y-2 text-sm">
-      <p role="alert" className="text-destructive">{error}</p>
-      {coupon ? <Button variant="outline" disabled={busy} onClick={() => onApply(coupon.code)}>Conferir cupom novamente</Button>
-        : <Button variant="outline" disabled={busy} onClick={remove}>Continuar sem cupom</Button>}
-    </div>}
+    {couponBusy && <p role="status" className="mt-2 text-sm text-muted-foreground">Conferindo cupom…</p>}
+    {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
   </section>
 }

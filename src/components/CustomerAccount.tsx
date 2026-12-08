@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { toast } from '@/components/ui/sonner'
 import CustomerRecentOrders from './CustomerRecentOrders'
+import CampaignCoupon from './quote/CampaignCoupon'
 
 const inputClass = 'h-11 rounded-xl border-slate-300 bg-background px-3 text-base dark:border-slate-600'
 const labelClass = 'block space-y-1.5 text-sm font-medium'
@@ -126,6 +127,7 @@ export default function CustomerAccount() {
             </div>
             {!profile.customer_code && <p className="text-sm text-muted-foreground">Já comprou na XP? Avise a equipe para vincular seus pedidos a esta conta.</p>}
           </>}
+          <CampaignCoupon key={user.id} />
           {profileError && <p role="status" className="text-sm text-muted-foreground">{profileError}</p>}
           {errorMessage}
           <Button type="button" variant="outline" className="h-11 w-full justify-center gap-2 rounded-xl" disabled={busy} onClick={leaveAccount}>
