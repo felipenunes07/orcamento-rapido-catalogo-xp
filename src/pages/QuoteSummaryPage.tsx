@@ -204,7 +204,8 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
       if (shared !== false) navigate(thankYouPath)
     } catch (error) {
       console.error('Erro ao compartilhar orçamento:', error)
-      if (savedQuote.coupon && activeQuote.current === savedQuote) {
+      if (user && savedQuote.coupon && activeQuote.current === savedQuote) {
+        pendingCampaignQuote(user.id, catalog, savedQuote.items, savedQuote.coupon).remember(savedQuote)
         setCouponError(error instanceof Error ? error.message : 'Não foi possível validar o cupom.')
       }
       toast({ title: 'Orçamento não enviado', description: 'Confira a conexão e tente novamente.', variant: 'destructive' })
