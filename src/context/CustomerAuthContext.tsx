@@ -59,7 +59,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
       if (!active || version !== pricingRequest.current) return
       if (!data) {
         setProfile(null)
-        setProfileError('Não foi possível consultar sua tabela. Usando os preços padrão até reconectar.')
+        setProfileError('Não foi possível carregar os preços da sua conta. Você está vendo os preços padrão.')
       } else { setProfile(data); setProfileError('') }
     }
     void refresh()
@@ -79,7 +79,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
     const version = ++pricingRequest.current
     const data = await getCatalogProfile(user.id, AbortSignal.timeout(8_000), false)
     const { data: { session } } = await catalogAuth.auth.getSession()
-    if (session?.user.id !== user.id) throw new Error('A sessão mudou. Confira a tabela e tente novamente.')
+    if (session?.user.id !== user.id) throw new Error('A sessão mudou. Confira os preços e tente novamente.')
     if (version === pricingRequest.current) {
       setProfile(data)
       setProfileError('')
