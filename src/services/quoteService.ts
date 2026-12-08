@@ -3,7 +3,7 @@ import { CartItem, QuoteData } from '../types';
 import { formatCurrency } from '../utils/formatters';
 import { supabase } from "@/integrations/supabase/client";
 import * as XLSX from 'xlsx';
-import { quoteTotal } from './customerPricing';
+import { quoteTotal, unitPrice } from './customerPricing';
 
 // Local storage key to store quotes
 const QUOTES_STORAGE_KEY = 'quotes_database';
@@ -69,17 +69,15 @@ async function createAndUploadExcel(quote: QuoteData): Promise<string | null> {
       [''],
       ['SKU', 'Produto', 'Cor', 'Qualidade', 'Valor Unitário', 'Quantidade', 'Subtotal'],
       ...quote.items.map((item) => {
-        const unitPrice = item.product.promocao && item.product.promocao > 0
-          ? Math.min(item.product.valor, item.product.promocao)
-          : item.product.valor
+        const price = unitPrice(item.product)
         return [
           item.product.sku,
           item.product.modelo,
           item.product.cor,
           item.product.qualidade,
-          unitPrice,
+          price,
           item.quantity,
-          unitPrice * item.quantity,
+          price * item.quantity,
         ]
       }),
       [''],

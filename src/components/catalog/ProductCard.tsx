@@ -1,3 +1,4 @@
+import { unitPrice } from '../../services/customerPricing'
 import React from 'react'
 import { Product, CartItem } from '../../types'
 import { Button } from '@/components/ui/button'
@@ -66,7 +67,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
         </div>
 
         <div className="text-lg font-bold mb-4">
-          {formatCurrency(product.valor)}
+          {formatCurrency(unitPrice(product))}
         </div>
 
         <div className="mt-auto">

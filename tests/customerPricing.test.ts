@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyCustomerTier, priceProducts, normalizePhone, effectiveTier } from '../src/services/customerPricing.ts'
+import { applyCustomerTier, priceProducts, normalizePhone, effectiveTier, quoteTotal } from '../src/services/customerPricing.ts'
 
 const products = [{ id: 'a', sku: '1', modelo: 'Tela', cor: 'Preto', qualidade: 'ORI', valor: 15,
   allColumns: { '1': 'R$ 11,00', '2': 'R$ 12,00', '3': 'R$ 13,00', '4': 'R$ 14,00' } },
@@ -40,4 +40,17 @@ test('telefone brasileiro aceita DDD e país sem duplicar +55', () => {
 test('a tabela do CRM nunca reduz o preço de uma peça em promoção', () => {
   const onSale = { ...products[0], promocao: 13 }
   assert.deepEqual(applyCustomerTier([onSale], 1), [onSale])
+})
+
+test('o preço promocional prevalece até quando o +5 base ou o código resulta em valor inferior', () => {
+  const promo = { ...products[0], valor: 12, promocao: 13 }
+  for (const visible of [priceProducts([promo], true, 1, '', {}), priceProducts([promo], false, 5, 'VIP', { vip: '1' })]) {
+    assert.equal(quoteTotal([{ product: visible[0], quantity: 2 }]), 26)
+  }
+})
+
+test('código legado com coluna percentual vazia não inventa um preço', () => {
+  const battery = { ...products[1], allColumns: { '5%': '' } }
+  const [quoted] = priceProducts([battery], false, 5, 'VIP', { vip: '5%' })
+  assert.equal(quoted.valor, 61)
 })

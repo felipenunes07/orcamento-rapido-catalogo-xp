@@ -1,4 +1,5 @@
 import type { Product } from '../types'
+import { parseSheetPrice } from './customerPricing.ts'
 
 // Spreadsheet ID from the provided URL
 const SPREADSHEET_ID = '1qAuw2ebWPJmcy_gl4Qf48GfmnSGLZumDfs62fpG2BGA'
@@ -78,14 +79,19 @@ export function parseCatalogCsv(csvText: string, idPrefix = 'product'): Product[
     const row = parseCSVRow(rows[i])
     const sku = row[skuIndex]
     const modelo = row[modelIndex]
-    const valor = normalizeCurrencyToNumber(row[baseIndex])
+    const valor = parseSheetPrice(row[baseIndex])
     if (!sku || !modelo || !valor || valor < 0) continue
-    const promo = normalizeCurrencyToNumber(row[promoIndex])
+    const promo = parseSheetPrice(row[promoIndex])
     const allColumns = Object.fromEntries(headers.flatMap((header, column) => header ? [[header, row[column] ?? '']] : []))
     products.push({ id: `${idPrefix}-${i}`, sku, modelo, cor: row[colorIndex] || '-', qualidade: row[qualityIndex] || '-',
       valor, promocao: promo && promo > 0 ? promo : undefined, ativo: row[activeIndex], imagem: row[imageIndex], allColumns })
   }
   return products
+}
+
+export function isCatalogProductActive(product: Product): boolean {
+  const status = normalizeKey(product.ativo || '')
+  return !status || status === 's' || status === 'ultimas unidades'
 }
 
 // Lê a aba CODIGOPREÇO e retorna um mapa: código -> referência de coluna de preço
@@ -173,19 +179,4 @@ function parseCSVRow(row: string): string[] {
 // Helper to remove quotes from CSV values
 function removeQuotes(value: string): string {
   return value.replace(/^"(.*)"$/, '$1').trim()
-}
-
-// Helper: normaliza texto monetário (ex.: "R$\u00A015,00") para número (15.00)
-function normalizeCurrencyToNumber(
-  input: string | undefined | null
-): number | null {
-  if (!input || typeof input !== 'string') return null
-  const cleaned = input
-    .replace(/R\$/gi, '') // remove R$
-    .replace(/[\s\u00A0]/g, '') // remove espaços normais e NBSP
-    .replace(/[A-Za-z]/g, '') // remove letras restantes
-    .replace(/\./g, '') // remove pontos de milhar
-    .replace(',', '.') // vírgula -> ponto
-  const value = parseFloat(cleaned)
-  return Number.isFinite(value) ? value : null
 }

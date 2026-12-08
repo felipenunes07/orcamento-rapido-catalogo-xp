@@ -9,7 +9,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { formatCurrency } from '../../utils/formatters'
-import { quoteTotal } from '../../services/customerPricing'
+import { quoteTotal, unitPrice } from '../../services/customerPricing'
 
 interface QuoteSummaryProps {
   items: CartItem[]
@@ -96,16 +96,12 @@ const QuoteSummary: React.FC<QuoteSummaryProps> = ({
                 </TableCell>
                 <TableCell className="text-right px-2 py-2 text-sm">
                   {formatCurrency(
-                    item.product.promocao && item.product.promocao > 0
-                      ? Math.min(item.product.valor, item.product.promocao)
-                      : item.product.valor
+                    unitPrice(item.product)
                   )}
                 </TableCell>
                 <TableCell className="text-right px-2 py-2 text-sm font-semibold">
                   {formatCurrency(
-                    (item.product.promocao && item.product.promocao > 0
-                      ? Math.min(item.product.valor, item.product.promocao)
-                      : item.product.valor) * item.quantity
+                    (unitPrice(item.product)) * item.quantity
                   )}
                 </TableCell>
               </TableRow>
@@ -141,16 +137,12 @@ const QuoteSummary: React.FC<QuoteSummaryProps> = ({
                 <TableCell className="text-right">{item.quantity}</TableCell>
                 <TableCell className="text-right">
                   {formatCurrency(
-                    item.product.promocao && item.product.promocao > 0
-                      ? Math.min(item.product.valor, item.product.promocao)
-                      : item.product.valor
+                    unitPrice(item.product)
                   )}
                 </TableCell>
                 <TableCell className="text-right font-semibold">
                   {formatCurrency(
-                    (item.product.promocao && item.product.promocao > 0
-                      ? Math.min(item.product.valor, item.product.promocao)
-                      : item.product.valor) * item.quantity
+                    (unitPrice(item.product)) * item.quantity
                   )}
                 </TableCell>
               </TableRow>

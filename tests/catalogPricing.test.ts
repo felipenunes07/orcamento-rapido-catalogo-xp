@@ -31,3 +31,13 @@ test('um carrinho que só tem promoção não atribui economia à tabela do clie
   const promo = priceProducts(products, true, 1, '', {})[1]
   assert.deepEqual(quoteSavings([{ product: promo, quantity: 3 }], products), { standardTotal: 73.5, savings: 0 })
 })
+
+test('decimal com ponto e moeda brasileira chegam com o valor correto e texto inválido não vira preço', () => {
+  const [product] = parseCatalogCsv([header,
+    'FORMATO,IP-TEST,PRETO,ORI,R$ 99.90,0,S,"R$ 78,50",11,12,13,14',
+    'INVALIDO,IP-TEST,PRETO,ORI,"12 a consultar",0,S,,1,2,3,4',
+  ].join('\n'))
+  assert.equal(product.valor, 99.90)
+  assert.equal(product.promocao, 78.50)
+  assert.equal(parseCatalogCsv([header, 'INVALIDO,IP-TEST,PRETO,ORI,"12 a consultar",0,S,,1,2,3,4'].join('\n')).length, 0)
+})

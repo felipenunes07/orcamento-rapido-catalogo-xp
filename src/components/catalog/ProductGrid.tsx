@@ -1,3 +1,4 @@
+import { unitPrice } from '../../services/customerPricing'
 import React from 'react'
 import { Product, CartItem } from '../../types'
 import {
@@ -124,14 +125,9 @@ const ProductGrid: React.FC<ProductGridProps> = ({
               const cartItem = getCartItem(product.id)
               const quantity = cartItem?.quantity || 0
               const hasPromo = product.promocao && product.promocao > 0
-              const priceToUse = hasPromo
-                ? Math.min(product.valor, product.promocao as number)
-                : product.valor
-              const otherPrice = hasPromo
-                ? priceToUse === (product.promocao as number)
-                  ? product.valor
-                  : (product.promocao as number)
-                : null
+              const priceToUse = unitPrice(product)
+
+              const otherPrice = hasPromo ? product.valor : null
               const subtotal = priceToUse * quantity
 
               return (
@@ -254,14 +250,9 @@ const ProductGrid: React.FC<ProductGridProps> = ({
           const cartItem = getCartItem(product.id)
           const quantity = cartItem?.quantity || 0
           const hasPromo = product.promocao && product.promocao > 0
-          const priceToUse = hasPromo
-            ? Math.min(product.valor, product.promocao as number)
-            : product.valor
-          const otherPrice = hasPromo
-            ? priceToUse === (product.promocao as number)
-              ? product.valor
-              : (product.promocao as number)
-            : null
+          const priceToUse = unitPrice(product)
+
+          const otherPrice = hasPromo ? product.valor : null
           const subtotal = priceToUse * quantity
           const isDocDeCarga = product.modelo
             .toUpperCase()

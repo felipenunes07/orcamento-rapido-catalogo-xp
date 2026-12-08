@@ -8,7 +8,7 @@ import { shareCompleteQuoteWithSavedQuote } from '../utils/pdf/exportFunctions'
 import { saveQuote } from '../services/quoteService'
 import { priceProducts, quoteSavings } from '../services/customerPricing'
 import { useCustomerAuth } from '../context/CustomerAuthContext'
-import { fetchCodePriceMapping, fetchProducts } from '../services/sheetService'
+import { fetchCodePriceMapping, fetchProducts, isCatalogProductActive } from '../services/sheetService'
 import { Product, QuoteData } from '../types'
 import { useToast } from '@/hooks/use-toast'
 import { CheckCircle } from 'lucide-react'
@@ -27,13 +27,14 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   catalogPath = '/catalogo',
   thankYouPath = '/obrigado',
 }) => {
-  const { cartItems, updateProductPrices } = useCart()
+  const { cartItems, updateProductPrices, removeFromCart } = useCart()
   const { user, tier, loading: authLoading } = useCustomerAuth()
   const navigate = useNavigate()
   const [savedQuote, setSavedQuote] = useState<QuoteData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isSending, setIsSending] = useState(false)
   const [saveError, setSaveError] = useState(false)
+  const [unavailable, setUnavailable] = useState<string[]>([])
   const [retrySave, setRetrySave] = useState(0)
   const [originalProducts, setOriginalProducts] = useState<Product[]>([])
   const [appliedCode, setAppliedCode] = useState('')
@@ -48,6 +49,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
     setIsLoading(true)
     setSavedQuote(null)
     setSaveError(false)
+    setUnavailable([])
     const saveQuoteOnLoad = async () => {
       if (!cartItems.length) return
 
@@ -57,12 +59,14 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
         if (!active) return
         setOriginalProducts(baseProducts)
         setAppliedCode(code)
-        const products = priceProducts(baseProducts, Boolean(user), tier, code, mapping)
-        const pricedItems = cartItems.map(item => {
-          const product = products.find(p => p.sku === item.product.sku)
-          if (!product) throw new Error('Produto indisponível. Volte ao catálogo para atualizar seu orçamento.')
-          return { ...item, product }
-        })
+        const products = priceProducts(baseProducts.filter(isCatalogProductActive), Boolean(user), tier, code, mapping)
+        const bySku = new Map(products.map(product => [product.sku, product]))
+        const missing = cartItems.filter(item => !bySku.has(item.product.sku))
+        if (missing.length) {
+          setUnavailable(missing.map(item => item.product.id))
+          return
+        }
+        const pricedItems = cartItems.map(item => ({ ...item, product: bySku.get(item.product.sku)! }))
         updateProductPrices(products)
         const quote = await saveQuote(pricedItems)
         if (!active) return
@@ -141,6 +145,13 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   return (
     <Layout>
       <div className="container-custom py-8 bg-background">
+        {unavailable.length > 0 && <div role="alert" className="mb-4 rounded-lg border border-amber-300 p-3">
+          <p>Estes itens não estão mais disponíveis para orçamento: {cartItems.filter(item => unavailable.includes(item.product.id)).map(item => item.product.modelo).join(', ')}.</p>
+          <Button variant="outline" onClick={() => {
+            unavailable.forEach(removeFromCart)
+            setRetrySave(value => value + 1)
+          }}>Remover itens indisponíveis e atualizar orçamento</Button>
+        </div>}
         {saveError && <div role="alert" className="mb-4 text-red-600">
           Não foi possível atualizar os preços e salvar. Volte ao catálogo ou tente novamente.
           <Button variant="outline" onClick={() => setRetrySave(value => value + 1)}>Tentar novamente</Button>
@@ -161,18 +172,17 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
           </Button>
         </div>
 
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold">Orçamento #{savedQuote?.number}</h1>
-          <p className="text-muted-foreground">
-            Data: {new Date().toLocaleDateString('pt-BR')}
-          </p>
-        </div>
-
-        <QuoteSummary
-          items={savedQuote?.items || cartItems}
-          comparison={savedQuote && (user ? tier < 5 : appliedCode) ? quoteSavings(savedQuote.items, originalProducts) : null}
-          discountLabel={user ? 'Desconto da sua tabela' : 'Desconto do código'}
-        />
+        {savedQuote && <>
+          <div className="mb-6">
+            <h1 className="text-2xl font-bold">Orçamento #{savedQuote.number}</h1>
+            <p className="text-muted-foreground">Data: {new Date(savedQuote.date).toLocaleDateString('pt-BR')}</p>
+          </div>
+          <QuoteSummary
+            items={savedQuote.items}
+            comparison={(user ? tier < 5 : appliedCode) ? quoteSavings(savedQuote.items, originalProducts) : null}
+            discountLabel={user ? 'Desconto da sua tabela' : 'Desconto do código'}
+          />
+        </>}
 
         <div className="mt-8 flex justify-center">
           <Button

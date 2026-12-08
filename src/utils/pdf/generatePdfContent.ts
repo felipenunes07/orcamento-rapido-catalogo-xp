@@ -1,3 +1,4 @@
+import { unitPrice } from '../../services/customerPricing'
 
 import { CartItem } from '../../types'
 import { formatCurrency } from '../formatters'
@@ -6,7 +7,7 @@ import { formatCurrency } from '../formatters'
 export const generatePdfContent = (items: CartItem[]): string => {
   // This is a simple HTML template that browsers can render as PDF
   const subtotal = items.reduce(
-    (sum, item) => sum + item.product.valor * item.quantity,
+    (sum, item) => sum + unitPrice(item.product) * item.quantity,
     0
   )
   const currentDate = new Date().toLocaleDateString('pt-BR')
@@ -53,9 +54,9 @@ export const generatePdfContent = (items: CartItem[]): string => {
         <td>${item.product.modelo}</td>
         <td>${item.product.cor}</td>
         <td>${item.product.qualidade}</td>
-        <td>${formatCurrency(item.product.valor)}</td>
+        <td>${formatCurrency(unitPrice(item.product))}</td>
         <td>${item.quantity}</td>
-        <td>${formatCurrency(item.product.valor * item.quantity)}</td>
+        <td>${formatCurrency(unitPrice(item.product) * item.quantity)}</td>
       </tr>
     `
   })

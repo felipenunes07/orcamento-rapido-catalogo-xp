@@ -2,6 +2,16 @@ import type { CartItem, Product } from '../types'
 
 export type PriceTier = 1 | 2 | 3 | 4 | 5
 
+export function parseSheetPrice(cell?: string): number | null {
+  const value = cell?.trim().replace(/^R\$\s*/i, '')
+  if (!value) return null
+  if (/^\d+(?:\.\d{1,2})?$/.test(value)) return Number(value)
+  if (/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(value)) {
+    return Number(value.replace(/\./g, '').replace(',', '.'))
+  }
+  return null
+}
+
 // A planilha usa os cabeçalhos 1..4; mais 5 é o preço normal do catálogo.
 export function applyCustomerTier(products: Product[], tier: PriceTier): Product[] {
   if (tier === 5) return products
@@ -12,9 +22,9 @@ export function applyCustomerTier(products: Product[], tier: PriceTier): Product
       key.trim().toLowerCase().replace(/\s+/g, '') === String(tier) ||
       key.trim().toLowerCase().replace(/\s+/g, '') === `mais${tier}`)
     const cell = header ? columns[header] : ''
-    const value = cell ? Number(cell.replace(/R\$/gi, '').replace(/\s/g, '').replace(/\./g, '').replace(',', '.')) : NaN
+    const value = parseSheetPrice(cell)
     // Baterias e produtos sem coluna diferenciada conservam o preço normal.
-    if (!Number.isFinite(value) || value <= 0 || value >= product.valor) return product
+    if (value === null || value <= 0 || value >= product.valor) return product
     return { ...product, valor: value }
   })
 }
@@ -28,6 +38,7 @@ export function applyPriceReference(products: Product[], ref?: string): Product[
   const normalize = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim()
   const percent = ref.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*%\s*$/)
   return products.map(product => {
+    if (product.promocao && product.promocao > 0) return product
     const columns = product.allColumns || {}
     const headers = Object.keys(columns)
     const prices = headers.filter(h => /valor|preco/.test(normalize(h)))
@@ -35,13 +46,12 @@ export function applyPriceReference(products: Product[], ref?: string): Product[
     const index = /^-?\d+$/.test(ref) ? Number(ref) : NaN
     const header = exact || (Number.isInteger(index) ? prices[index < 0 ? prices.length + index : index] :
       headers.find(h => normalize(h).includes(normalize(ref))))
-    const parse = (cell?: string) => cell?.trim() ? Number(cell.replace(/R\$/gi, '').replace(/\s/g, '').replace(/\./g, '').replace(',', '.')) : NaN
-    let value = header ? parse(columns[header]) : NaN
-    if (!Number.isFinite(value) && percent) {
-      const base = prices[0] ? parse(columns[prices[0]]) : product.valor
-      value = Math.round(base * (1 - Number(percent[1].replace(',', '.')) / 100) * 100) / 100
+    let value = header ? parseSheetPrice(columns[header]) : null
+    if (!header && percent && prices[0]) {
+      const base = parseSheetPrice(columns[prices[0]])
+      if (base !== null) value = Math.round(base * (1 - Number(percent[1].replace(',', '.')) / 100) * 100) / 100
     }
-    return Number.isFinite(value) && value > 0 ? { ...product, valor: value } : product
+    return value !== null && value > 0 ? { ...product, valor: value } : product
   })
 }
 
@@ -51,10 +61,13 @@ export function priceProducts(products: Product[], authenticated: boolean, tier:
   return applyPriceReference(products, mapping[key])
 }
 
+export function unitPrice(product: Product): number {
+  return product.promocao && product.promocao > 0 ? product.promocao : product.valor
+}
+
 export function quoteTotal(items: CartItem[]): number {
   const totalCents = items.reduce((sum, { product, quantity }) => {
-    const unitPrice = product.promocao && product.promocao > 0 ? Math.min(product.valor, product.promocao) : product.valor
-    return sum + Math.round(unitPrice * 100) * quantity
+    return sum + Math.round(unitPrice(product) * 100) * quantity
   }, 0)
   return totalCents / 100
 }

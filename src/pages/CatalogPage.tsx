@@ -5,7 +5,7 @@ import Layout from '../components/layout/Layout'
 import ProductGrid from '../components/catalog/ProductGrid'
 import QuoteCart from '../components/quote/QuoteCart'
 import { useCart } from '../context/CartContext'
-import { fetchProducts, fetchCodePriceMapping } from '../services/sheetService'
+import { fetchProducts, fetchCodePriceMapping, isCatalogProductActive } from '../services/sheetService'
 import { Product } from '../types'
 import { useToast } from '@/hooks/use-toast'
 import {
@@ -348,14 +348,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
       // Extrair marcas únicas apenas dos produtos ativos
       if (data.length > 0) {
         // Primeiro, filtrar apenas produtos ativos
-        const activeProducts = data.filter((product) => {
-          const ativo = product.ativo
-            ? deburr(product.ativo).trim().toUpperCase()
-            : ''
-          return (
-            ativo === 'S' || ativo === 'ULTIMAS UNIDADES' || !product.ativo // fallback para produtos antigos sem campo
-          )
-        })
+        const activeProducts = data.filter(isCatalogProductActive)
 
         // Mapeamento de prefixos para nomes de marcas
         const brandMapping: Record<string, string> = {
@@ -546,15 +539,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
   useEffect(() => {
     let filtered = pricedProducts
     // Regra de visibilidade: só exibe produtos ativos ou últimas unidades
-    filtered = filtered.filter((product) => {
-      // Normaliza o valor do campo ativo para evitar problemas de espaços, acentos e maiúsculas/minúsculas
-      const ativo = product.ativo
-        ? deburr(product.ativo).trim().toUpperCase()
-        : ''
-      return (
-        ativo === 'S' || ativo === 'ULTIMAS UNIDADES' || !product.ativo // fallback para produtos antigos sem campo
-      )
-    })
+    filtered = filtered.filter(isCatalogProductActive)
 
     // Filtrar por marcas selecionadas
     if (selectedBrands.length > 0 && isBateria) {
