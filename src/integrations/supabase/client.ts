@@ -26,7 +26,7 @@ export async function catalogPasswordRequest<T>(
     headers: {
       apikey: SUPABASE_PUBLISHABLE_KEY,
       'Content-Type': 'application/json',
-      ...(options?.token ? { Authorization: 'Bearer ' + options.token } : {}),
+      Authorization: 'Bearer ' + (options?.token ?? SUPABASE_PUBLISHABLE_KEY),
     },
     body: JSON.stringify(body),
     signal: options?.signal ?? AbortSignal.timeout(15_000),
