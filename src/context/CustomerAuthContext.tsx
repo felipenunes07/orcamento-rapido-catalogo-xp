@@ -4,6 +4,8 @@ import { supabase } from '@/integrations/supabase/client'
 import type { Tables } from '@/integrations/supabase/types'
 import { effectiveTier } from '@/services/customerPricing'
 
+export const customerAccountsEnabled = import.meta.env.VITE_CATALOG_ACCOUNTS_ENABLED === 'true'
+
 const CustomerAuthContext = createContext<{
   user: User | null
   profile: Tables<'catalog_customers'> | null
@@ -19,10 +21,11 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   const [user, setUser] = useState<User | null>(null)
   const [profile, setProfile] = useState<Tables<'catalog_customers'> | null>(null)
   const [recovery, setRecovery] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(customerAccountsEnabled)
   const [profileError, setProfileError] = useState('')
 
   useEffect(() => {
+    if (!customerAccountsEnabled) return
     let mounted = true
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return

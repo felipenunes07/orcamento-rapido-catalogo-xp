@@ -10,7 +10,7 @@ Novas contas começam no **Mais 5**. A equipe identifica o cadastro no CRM, vinc
 2. Em Authentication, habilitar cadastro por e-mail/senha e configurar confirmação e envio de e-mail. Habilitar telefone/senha e um provedor SMS antes de oferecer cadastro por telefone. Sem provedor SMS, a interface informa a indisponibilidade; não há conta de telefone fictícia nem envio pelo WhatsApp.
 3. Configurar Site URL e Redirect URLs com a origem de produção do catálogo (também usada para confirmação e recuperação). Para desenvolvimento, incluir a origem local usada no teste.
 4. No backend do CRM, definir `CATALOG_SUPABASE_URL=https://gxvxgpwdgkeskttasrfz.supabase.co` e `CATALOG_SUPABASE_SERVICE_ROLE_KEY` com a chave de servidor **deste projeto**. Nunca colocar essa chave no frontend ou em variável `VITE_`.
-5. Publicar também a mudança do CRM: `felipenunes07/CRM-XP`, branch `codex/orcamento-clientes`. Publicar o catálogo após a migração e a configuração da autenticação.
+5. Publicar a mudança do CRM. Após validar a migração, o envio de e-mail e SMS e a integração com o CRM, definir `VITE_CATALOG_ACCOUNTS_ENABLED=true` no deploy do catálogo. O botão de conta só aparece com essa variável ativa. Para testar localmente com a integração configurada, iniciar o Vite com a mesma variável.
 
 ## Preços e sessão
 

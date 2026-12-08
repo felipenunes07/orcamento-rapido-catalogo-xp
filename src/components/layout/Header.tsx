@@ -1,6 +1,7 @@
 import React from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import CustomerAccount from '../CustomerAccount'
+import { customerAccountsEnabled } from '@/context/CustomerAuthContext'
 import { ThemeToggle } from '@/components/theme-toggle'
 
 const Header: React.FC = () => {
@@ -24,7 +25,7 @@ const Header: React.FC = () => {
           </Link>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <CustomerAccount />
+            {customerAccountsEnabled && <CustomerAccount />}
             <ThemeToggle />
 
             {location.pathname !== '/' && (
