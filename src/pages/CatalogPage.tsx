@@ -1522,7 +1522,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
 
         {/* Botão para selecionar 1 de cada modelo + Visualização Compacta (à direita) */}
         <div className="mt-8 mb-6">
-          <div className="flex items-center justify-between gap-3 md:gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 md:flex-nowrap md:gap-4">
             <Button
               variant="outline"
               size="sm"
