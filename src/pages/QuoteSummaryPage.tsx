@@ -38,6 +38,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
   const [couponNotice, setCouponNotice] = useState('')
   const previousCoupon = useRef(activeCoupon?.code)
   const [isLoading, setIsLoading] = useState(true)
+  const [urgent, setUrgent] = useState(false)
   const [isSending, setIsSending] = useState(false)
   const [shareReady, setShareReady] = useState<{ quote: QuoteData; until: number } | null>(null)
   const [saveError, setSaveError] = useState(false)
@@ -200,7 +201,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
         }
       }
       setShareReady(null)
-      const shared = await shareCompleteQuoteWithSavedQuote(savedQuote, savedQuote.items, Boolean(user))
+      const shared = await shareCompleteQuoteWithSavedQuote(savedQuote, savedQuote.items, Boolean(user), urgent)
       if (shared !== false) navigate(thankYouPath)
     } catch (error) {
       console.error('Erro ao compartilhar orçamento:', error)
@@ -245,6 +246,12 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
           Não foi possível atualizar os preços e salvar. Volte ao catálogo ou tente novamente.
           <Button variant="outline" onClick={() => setRetrySave(value => value + 1)}>Tentar novamente</Button>
         </div>}
+        <label className={`mb-4 flex cursor-pointer items-start gap-3 rounded-xl border p-4 ${urgent ? 'border-amber-400 bg-amber-50 text-amber-950' : 'border-border bg-card'}`}>
+          <input type="checkbox" checked={urgent} disabled={isSending} onChange={event => setUrgent(event.target.checked)}
+            className="mt-1 h-5 w-5 shrink-0 accent-amber-700" />
+          <span><strong className="block">Preciso de envio hoje</strong>
+            <span className="text-sm">Inclui um pedido de separação urgente no WhatsApp. A equipe confirma se consegue despachar hoje.</span></span>
+        </label>
         <div className="mb-6 flex items-center justify-between gap-3">
           <Link to={catalogPath} className="text-accent hover:underline">
             ← Voltar ao catálogo
@@ -297,6 +304,6 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
 
 export default function QuoteSummaryRoute(props: QuoteSummaryPageProps) {
   const { user } = useCustomerAuth()
-  return <QuoteSummaryPage key={user?.id ?? 'visitante'} {...props} />
+  return <QuoteSummaryPage key={`${user?.id ?? 'visitante'}:${props.catalogPath ?? '/catalogo'}`} {...props} />
 }
 
