@@ -6,11 +6,18 @@ import { Input } from '@/components/ui/input'
 import { useCustomerAuth } from '../../context/CustomerAuthContext'
 
 export default function CampaignCoupon({ quoteNumber, disabled = false }: { quoteNumber?: number; disabled?: boolean }) {
-  const { user, activeCoupon, couponBusy, changeCoupon, checkAccountPricing } = useCustomerAuth()
+  const { user, activeCoupon, couponDeadline, couponBusy, changeCoupon, checkAccountPricing } = useCustomerAuth()
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [offers, setOffers] = useState<(AvailableCoupon & { deadline: number })[]>([])
   const accountId = user?.id
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!activeCoupon) return
+    const timer = window.setInterval(() => tick(n => n + 1), 1000)
+    return () => window.clearInterval(timer)
+  }, [activeCoupon?.endsAt])
+  const seconds = Math.max(0, Math.ceil((couponDeadline - Date.now()) / 1000))
   const busy = couponBusy || disabled
   useEffect(() => {
     if (!accountId || activeCoupon) {
@@ -65,7 +72,7 @@ export default function CampaignCoupon({ quoteNumber, disabled = false }: { quot
     <h2 className="mb-3 flex items-center gap-2 font-semibold"><Ticket size={18} aria-hidden="true" /> Cupom de campanha</h2>
     {activeCoupon ? <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="text-sm"><p role="status"><strong>{activeCoupon.code}</strong>{quoteNumber ? ` aplicado ao orçamento #${quoteNumber}.` : ' ativo na sua conta.'}</p>
-        <p className="text-muted-foreground">Válido até {new Date(activeCoupon.endsAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p></div>
+        <p className="text-muted-foreground">Restam {Math.floor(seconds / 3600)}h {Math.floor(seconds / 60) % 60}min {seconds % 60}s · Válido até {new Date(activeCoupon.endsAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p></div>
       <Button variant="outline" disabled={busy} onClick={() => void change('clear', activeCoupon.code)}>Remover cupom</Button>
     </div> : <>
       <form onSubmit={event => { event.preventDefault(); if (code.trim()) void change('select', code.trim().toUpperCase()) }}

@@ -21,6 +21,7 @@ const CustomerAuthContext = createContext<{
   tier: ReturnType<typeof effectiveTier>
   signOut: () => Promise<void>
   activeCoupon: ActiveCoupon | null
+  couponDeadline: number
   couponBusy: boolean
   changeCoupon: (action: 'select' | 'clear', code: string) => Promise<void>
   checkAccountPricing: () => Promise<{ tier: ReturnType<typeof effectiveTier>; coupon: ActiveCoupon | null }>
@@ -146,7 +147,7 @@ export function CustomerAuthProvider({ children }: { children: React.ReactNode }
   const activeCoupon = ownProfile && ownProfile.couponDeadline > Date.now() ? ownProfile.active_coupon : null
   return <CustomerAuthContext.Provider value={{ user, profile: ownProfile, loading: loading || Boolean(user && !ownProfile && !profileError), profileError,
     tier: effectiveTier(Boolean(user), ownProfile?.price_column ?? ownProfile?.price_tier), signOut,
-    activeCoupon, couponBusy, changeCoupon, checkAccountPricing }}>
+    activeCoupon, couponDeadline: ownProfile?.couponDeadline ?? 0, couponBusy, changeCoupon, checkAccountPricing }}>
     {children}
   </CustomerAuthContext.Provider>
 }

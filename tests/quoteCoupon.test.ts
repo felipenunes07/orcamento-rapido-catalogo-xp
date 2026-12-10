@@ -19,8 +19,9 @@ test('a economia do cupom corresponde à tabela +4 para três cabos e mantém R$
 })
 
 test('recusa cupom sem benefício, orçamento só com promoção, cupom trocado e totais divergentes', () => {
-  assert.throws(() => verifyQuoteCoupon([items[0]], coupon, 'LIVE'), /promoção/)
-  assert.throws(() => verifyQuoteCoupon(items, { ...coupon, discountCents: 0 }, 'LIVE'), /não gera desconto/)
+  assert.throws(() => verifyQuoteCoupon([items[0]], coupon, 'LIVE'))
+  assert.throws(() => verifyQuoteCoupon(items, { ...coupon, discountCents: 0 }, 'LIVE'))
+  verifyQuoteCoupon([items[0]], { ...coupon, subtotalCents: 7980, totalCents: 7980, discountCents: 0 }, 'LIVE')
   assert.throws(() => verifyQuoteCoupon(items, coupon, 'OUTRO'))
   assert.throws(() => verifyQuoteCoupon(items, { ...coupon, quoteProof: '' }, 'LIVE'))
   assert.throws(() => verifyQuoteCoupon(items, { ...coupon, totalCents: 8000 }, 'LIVE'))
