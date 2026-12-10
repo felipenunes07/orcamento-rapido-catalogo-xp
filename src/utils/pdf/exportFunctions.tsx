@@ -176,8 +176,8 @@ export const shareCompleteQuoteWithSavedQuote = async (quote: QuoteData, items: 
   if (quote.coupon) {
     message += `Subtotal: ${formatCurrency(quote.coupon.subtotalCents / 100)}\n`;
     message += `Cupom ${quote.coupon.code}: − ${formatCurrency(quote.coupon.discountCents / 100)}\n`;
-    message += `Referência do orçamento: ${quote.id}\n`;
   }
+  message += `Referência do orçamento: ${quote.id}\n`;
   message += `*Total: ${formatCurrency(quote.total)}*\n\n`;
 
   // Adicionar link do Excel se disponível

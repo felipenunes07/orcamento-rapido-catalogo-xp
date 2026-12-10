@@ -21,6 +21,8 @@ import {
   CheckCircle,
   Filter,
   Sparkles,
+  Ticket,
+  ChevronRight,
   Play,
   Search,
 } from 'lucide-react'
@@ -478,24 +480,7 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
           ])
         )
 
-        toast({
-          title: (
-            <div className="flex items-center gap-2">
-              <div className="flex items-center justify-center w-6 h-6 rounded-full bg-blue-100/50 mr-1 shadow-inner">
-                <CheckCircle className="h-4 w-4 text-blue-600" />
-              </div>
-              <span className="text-slate-800 text-base font-semibold tracking-wide drop-shadow-sm">
-                Catálogo Carregado
-              </span>
-            </div>
-          ),
-          description: (
-            <div className="mt-1 ml-9 text-slate-600 font-medium">
-              <span className="text-blue-700 font-bold">{activeProducts.length}</span> produtos encontrados e listados com sucesso.
-            </div>
-          ),
-          className: "bg-white/40 backdrop-blur-xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.12)] rounded-xl ring-1 ring-white/50",
-        })
+
       } else {
         setAvailableBrands([])
         toast({
@@ -958,9 +943,11 @@ const CatalogPage: React.FC<CatalogPageProps> = ({
         </div>
 
 
-        {user && <details className="mb-4 border-b border-border pb-2">
-          <summary className="w-fit cursor-pointer rounded px-1 py-2 text-sm font-semibold text-blue-700 dark:text-blue-300">
-            {activeCoupon ? `Cupom ${activeCoupon.code} ativo` : 'Tem um cupom?'}
+        {user && <details className="group mb-4">
+          <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-full border border-border bg-card px-3.5 text-sm font-semibold hover:bg-muted focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
+            <Ticket size={17} className="text-blue-600 dark:text-blue-300" aria-hidden="true" />
+            {activeCoupon ? `Cupom ${activeCoupon.code} ativo` : 'Adicionar cupom'}
+            <ChevronRight size={15} className="transition-transform group-open:rotate-90" aria-hidden="true" />
           </summary>
           <CampaignCoupon key={user.id} />
         </details>}
