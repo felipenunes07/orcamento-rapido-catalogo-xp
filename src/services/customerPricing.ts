@@ -95,5 +95,5 @@ export function normalizePhone(value: string): string {
   const digits = value.replace(/\D/g, '')
   const national = digits.startsWith('55') && digits.length > 11 ? digits.slice(2) : digits
   if (!/^\d{10,11}$/.test(national)) throw new Error('Informe o telefone com DDD, por exemplo (11) 99999-9999.')
-  return `+55${national}`
+  return national
 }

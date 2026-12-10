@@ -31,9 +31,9 @@ test('colunas vazias, inválidas ou zeradas mantêm o preço normal', () => {
   }
 })
 test('telefone brasileiro aceita DDD e país sem duplicar +55', () => {
-  assert.equal(normalizePhone('(11) 99999-9999'), '+5511999999999')
-  assert.equal(normalizePhone('+55 11 99999-9999'), '+5511999999999')
-  assert.equal(normalizePhone('(55) 99999-9999'), '+5555999999999')
+  assert.equal(normalizePhone('(11) 99999-9999'), '11999999999')
+  assert.equal(normalizePhone('+55 11 99999-9999'), '11999999999')
+  assert.equal(normalizePhone('(55) 99999-9999'), '55999999999')
   assert.throws(() => normalizePhone('1234'))
 })
 

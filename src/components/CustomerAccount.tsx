@@ -34,7 +34,7 @@ export default function CustomerAccount() {
     try {
       const tokens = await catalogPasswordRequest<{ access_token: string; refresh_token: string }>({
         action: mode, method, identifier: form.get('identifier'), password: form.get('password'),
-        fullName: form.get('full_name'), contactPhone: form.get('contact_phone'), company: form.get('company'),
+        fullName: form.get('full_name'), contactPhone: form.get('contact_phone'), contactEmail: form.get('contact_email'), company: form.get('company'),
         city: form.get('city'), state: form.get('state'), address: form.get('address'),
       })
       const session = await catalogAuth.auth.setSession(tokens)
@@ -182,6 +182,10 @@ export default function CustomerAccount() {
                 <span>Seu nome</span>
                 <Input className={inputClass} name="full_name" autoComplete="name" minLength={2} maxLength={120} required />
               </label>
+              {method === 'phone' && <label className={labelClass}>
+                <span>E-mail para entrar na mesma conta</span>
+                <Input className={inputClass} name="contact_email" type="email" autoComplete="email" maxLength={254} required />
+              </label>}
               {method === 'email' && <label className={labelClass}>
                 <span>WhatsApp com DDD</span>
                 <Input className={inputClass} name="contact_phone" type="tel" autoComplete="tel" maxLength={20} required />
