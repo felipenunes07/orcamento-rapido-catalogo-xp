@@ -1,3 +1,4 @@
+import { urgentShippingMessage } from '../../services/urgentShipping'
 import { priceProducts, quoteTotal, unitPrice } from '../../services/customerPricing'
 
 import React from 'react'
@@ -157,8 +158,10 @@ export const shareCompleteQuote = async (items: CartItem[] | QuoteData): Promise
 }
 
 // Função para compartilhar via WhatsApp usando um orçamento já salvo (sem duplicar no Supabase)
-export const shareCompleteQuoteWithSavedQuote = async (quote: QuoteData, items: CartItem[], checkedAccount = false): Promise<boolean | void> => {
+export const shareCompleteQuoteWithSavedQuote = async (quote: QuoteData, items: CartItem[], checkedAccount = false, urgent = false): Promise<boolean | void> => {
   let message = `📋 *Orçamento #${quote.number} - Catálogo Orçamento Fácil* 📋\n\n`;
+
+  if (urgent) message += urgentShippingMessage(quote.id);
 
   // Add items to the message
   items.forEach((item) => {
