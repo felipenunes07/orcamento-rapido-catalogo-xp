@@ -19,7 +19,7 @@ function text(value: unknown, length: number) {
 function phone(value: unknown) {
   const normalized = text(value, 40).replace(/[^\d+]/g, '')
   const digits = normalized.replace(/^\+?55(?=\d{10,11}$)/, '')
-  return /^[1-9]\d{9,10}$/.test(digits) ? '+55' + digits : ''
+  return /^[1-9]\d{9,10}$/.test(digits) ? digits : ''
 }
 
 async function digest(value: string) {
@@ -61,6 +61,8 @@ Deno.serve(async request => {
     || typeof password !== 'string' || new TextEncoder().encode(password).length > 72 || password.length < 8) {
     return reply(400, { error: 'Confira o e-mail ou telefone e use uma senha de 8 a 72 bytes.' })
   }
+  const secondaryEmail = method === 'phone' ? text(input.contactEmail,255).toLowerCase() : ''
+  if (action === 'signup' && secondaryEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(secondaryEmail)) return reply(400,{error:'Confira seu e-mail.'})
   const fullName = text(input.fullName, 120)
   const secondaryPhone = method === 'email' ? phone(input.contactPhone) : ''
   if (action === 'signup' && (fullName.length < 2 || (method === 'email' && !secondaryPhone))) {
@@ -79,10 +81,15 @@ Deno.serve(async request => {
     if (rate.error) return reply(503, unavailable)
     if (!rate.data) return reply(429, { error: 'Muitas tentativas. Tente novamente em 15 minutos.' })
 
-    const existing = await admin.from('catalog_password_accounts').select('customer_id,auth_email')
+    const existing = await admin.from('catalog_login_identifiers').select('customer_id')
       .eq('method', method).eq('contact', contact).maybeSingle()
     if (existing.error) return reply(503, unavailable)
-    let account = existing.data
+    let account: { customer_id: string; auth_email: string } | null = null
+    if (existing.data) {
+      const identity = await admin.from('catalog_password_accounts').select('customer_id,auth_email').eq('customer_id',existing.data.customer_id).single()
+      if (identity.error) return reply(503, unavailable)
+      account = identity.data
+    }
     if (action === 'signup') {
       if (account) return reply(409, signupError)
       const email = crypto.randomUUID() + '@catalogo-xp.invalid'
@@ -90,7 +97,7 @@ Deno.serve(async request => {
         email, password, email_confirm: true, role,
         app_metadata: { catalog_password_method: method },
         user_metadata: {
-          catalog_password_contact: contact, full_name: fullName, company: text(input.company, 160), contact_phone: secondaryPhone,
+          catalog_password_contact: contact, full_name: fullName, company: text(input.company, 160), contact_phone: secondaryPhone, contact_email: secondaryEmail,
           city: text(input.city, 100), state: text(input.state, 2), address: text(input.address, 300),
         },
       })
