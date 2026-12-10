@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { Bell, BellRing } from 'lucide-react'
 import Layout from '../components/layout/Layout'
 import QuoteSummary from '../components/quote/QuoteSummary'
 import CampaignCoupon from '../components/quote/CampaignCoupon'
@@ -246,11 +247,15 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
           Não foi possível atualizar os preços e salvar. Volte ao catálogo ou tente novamente.
           <Button variant="outline" onClick={() => setRetrySave(value => value + 1)}>Tentar novamente</Button>
         </div>}
-        <label className={`mb-4 flex cursor-pointer items-start gap-3 rounded-xl border p-4 ${urgent ? 'border-amber-400 bg-amber-50 text-amber-950' : 'border-border bg-card'}`}>
-          <input type="checkbox" checked={urgent} disabled={isSending} onChange={event => setUrgent(event.target.checked)}
-            className="mt-1 h-5 w-5 shrink-0 accent-amber-700" />
-          <span><strong className="block">Preciso de envio hoje</strong>
-            <span className="text-sm">Inclui um pedido de separação urgente no WhatsApp. A equipe confirma se consegue despachar hoje.</span></span>
+        {user && <CampaignCoupon key={user.id} quoteNumber={savedQuote?.coupon ? savedQuote.number : undefined} disabled={isSending} />}
+        <label className={`mb-4 flex cursor-pointer items-center gap-3 rounded-2xl border p-3.5 sm:p-4 ${urgent ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/40' : 'border-border bg-card'}`}>
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" aria-hidden="true">
+            {urgent ? <BellRing size={20} /> : <Bell size={20} />}
+          </span>
+          <span className="min-w-0 flex-1"><strong className="block text-sm">Preciso de envio hoje</strong>
+            <span className="block text-xs leading-relaxed text-muted-foreground sm:text-sm">{urgent ? 'Urgência marcada. A equipe confirma o despacho.' : 'Peça prioridade na separação. O despacho depende de confirmação.'}</span></span>
+          <input type="checkbox" aria-label="Preciso de envio hoje" checked={urgent} disabled={isSending} onChange={event => setUrgent(event.target.checked)} className="peer sr-only" />
+          <span aria-hidden="true" className="relative h-6 w-11 shrink-0 rounded-full bg-slate-400 after:absolute after:left-1 after:top-1 after:size-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-amber-700 peer-checked:after:translate-x-5 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-600 peer-focus-visible:ring-offset-2" />
         </label>
         <div className="mb-6 flex items-center justify-between gap-3">
           <Link to={catalogPath} className="text-accent hover:underline">
@@ -262,13 +267,13 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
             onClick={handleShareWhatsApp}
             size="sm"
             disabled={!savedQuote || isSending || couponBusy || Boolean(couponError)}
-            className="btn-accent h-8 px-3 text-xs md:h-9 md:px-4 md:text-sm rounded-md"
+            className="btn-accent min-h-11 rounded-xl px-4 text-sm font-semibold"
           >
             {shareLabel}
           </Button>
         </div>
 
-        {user && <CampaignCoupon key={user.id} quoteNumber={savedQuote?.coupon ? savedQuote.number : undefined} disabled={isSending} />}
+
         {couponNotice && <p role="status" className="mb-3 text-sm text-amber-700">{couponNotice}</p>}
         {couponError && <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 text-sm text-destructive">
           {couponError}

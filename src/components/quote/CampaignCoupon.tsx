@@ -68,8 +68,8 @@ export default function CampaignCoupon({ quoteNumber, disabled = false }: { quot
   if (!accountId) return null
   const available = offers.filter(offer => offer.deadline > Date.now())
 
-  return <section aria-label="Cupom de campanha" className="mb-4 rounded-xl border border-border bg-card p-4 sm:p-5">
-    <h2 className="mb-3 flex items-center gap-2 font-semibold"><Ticket size={18} aria-hidden="true" /> Cupom de campanha</h2>
+  return <section aria-label="Cupom de campanha" className="my-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
+    <h2 className="mb-3 flex items-center gap-2 font-semibold"><span className="grid size-8 place-items-center rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"><Ticket size={17} aria-hidden="true" /></span> Cupom de desconto</h2>
     {activeCoupon ? <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="text-sm"><p role="status"><strong>{activeCoupon.code}</strong>{quoteNumber ? ` aplicado ao orçamento #${quoteNumber}.` : ' ativo na sua conta.'}</p>
         <p className="text-muted-foreground">Restam {Math.floor(seconds / 3600)}h {Math.floor(seconds / 60) % 60}min {seconds % 60}s · Válido até {new Date(activeCoupon.endsAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p></div>
@@ -78,7 +78,7 @@ export default function CampaignCoupon({ quoteNumber, disabled = false }: { quot
       <form onSubmit={event => { event.preventDefault(); if (code.trim()) void change('select', code.trim().toUpperCase()) }}
         className="flex flex-wrap items-end gap-2">
         <label className="min-w-[10rem] flex-1 text-sm font-medium">Código do cupom
-          <Input autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={64}
+          <Input placeholder="Digite seu código" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={64}
             className="mt-1 h-11 text-base" value={code} onChange={event => setCode(event.target.value)} disabled={busy} />
         </label>
         <Button className="h-11" disabled={!code.trim() || busy}>Aplicar cupom</Button>

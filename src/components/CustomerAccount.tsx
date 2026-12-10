@@ -70,7 +70,9 @@ export default function CustomerAccount() {
   }
 
   const isSignup = mode === 'signup'
-  const accountLabel = user ? 'Minha conta' : loading ? 'Conectando à sua conta' : 'Entrar / cadastrar'
+  const names = profile?.full_name?.trim().split(/\s+/).filter(Boolean) ?? []
+  const initials = [names[0], names.length > 1 ? names[names.length - 1] : ''].map(word => Array.from(word || '')[0] || '').join('').toLocaleUpperCase('pt-BR')
+  const accountLabel = user ? `Minha conta, ${names[0] || 'conta conectada'}` : loading ? 'Conectando à sua conta' : 'Entrar / cadastrar'
   const title = user ? 'Minha conta' : isSignup ? 'Crie sua conta' : 'Acesse sua conta'
   const errorMessage = error && <p role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
     <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -89,7 +91,7 @@ export default function CustomerAccount() {
       <Button
         size="sm"
         variant="outline"
-        className="h-11 gap-2 rounded-xl border-blue-200 bg-blue-50/80 px-3.5 font-semibold text-blue-950 hover:bg-blue-100 hover:text-blue-950 dark:border-slate-600 dark:bg-slate-800 dark:text-blue-100 dark:hover:bg-slate-700"
+        className="h-11 gap-2 rounded-full border-border bg-background px-3 text-foreground hover:bg-muted"
         aria-label={accountLabel}
         disabled={loading}
         onClick={() => {
@@ -97,8 +99,13 @@ export default function CustomerAccount() {
           toast.dismiss()
         }}
       >
-        <UserRound className="h-4 w-4" aria-hidden="true" />
-        {user ? 'Minha conta' : loading ? 'Conectando…' : 'Entrar'}
+        {user ? <>
+          <span aria-hidden="true" className="relative grid size-7 shrink-0 place-items-center rounded-full bg-blue-700 text-xs font-bold text-white">
+            {initials || <UserRound size={15} />}<span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-background bg-emerald-500" />
+          </span>
+          <span className="max-w-[18vw] truncate text-sm font-semibold sm:max-w-36">{names[0] || 'Conectado'}</span>
+          <ChevronDown size={14} aria-hidden="true" />
+        </> : <><UserRound size={16} aria-hidden="true" />{loading ? 'Conectando…' : 'Entrar'}</>}
       </Button>
     </DialogTrigger>
     <DialogContent className="flex max-h-[92dvh] w-full max-w-[29rem] flex-col gap-0 overflow-hidden border-slate-200 p-0 shadow-2xl dark:border-slate-700 max-sm:bottom-0 max-sm:top-auto max-sm:translate-y-0 max-sm:rounded-t-3xl max-sm:data-[state=open]:slide-in-from-bottom-8 max-sm:data-[state=open]:slide-in-from-left-0 max-sm:data-[state=closed]:slide-out-to-bottom-8 max-sm:data-[state=closed]:slide-out-to-left-0 sm:w-[calc(100%-2rem)] sm:rounded-3xl [&>button]:right-3 [&>button]:top-3 [&>button]:grid [&>button]:h-11 [&>button]:w-11 [&>button]:place-items-center [&>button]:rounded-full">
