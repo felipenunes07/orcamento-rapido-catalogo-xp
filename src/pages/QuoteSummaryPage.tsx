@@ -104,7 +104,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
         }
         let quote: QuoteData
         updateProductPrices(catalogProducts)
-        if (user && activeCoupon && expectedCents < Math.round(quoteTotal(pricedItems) * 100)) {
+        if (user && activeCoupon) {
           const offer = await previewCoupon(user.id, catalog, activeCoupon.code, pricedItems)
           if (!active) return
           verifyQuoteCoupon(pricedItems, offer, activeCoupon.code)
@@ -187,7 +187,7 @@ const QuoteSummaryPage: React.FC<QuoteSummaryPageProps> = ({
         setOriginalProducts(baseProducts)
         // Alguns navegadores exigem um novo gesto após uma consulta à rede.
         if (savedQuote.coupon && user) {
-          const current = await recordCouponUse(user.id, catalog, savedQuote, savedQuote.coupon)
+          const current = await recordCouponUse(user.id, catalog, savedQuote, savedQuote.coupon, true)
           verifyQuoteCoupon(savedQuote.items, current, savedQuote.coupon.code)
           if (current.totalCents !== savedQuote.coupon.totalCents || current.quoteProof !== savedQuote.coupon.quoteProof) {
             throw new Error('O benefício mudou. Confira o novo desconto antes de enviar.')

@@ -101,9 +101,9 @@ export function previewCoupon(accountId: string, catalog: CouponCatalog, code: s
   return couponRequest<QuoteCoupon>(accountId, 'preview', couponCart(catalog, code, items))
 }
 
-export function recordCouponUse(accountId: string, catalog: CouponCatalog, quote: QuoteData, coupon: QuoteCoupon) {
+export function recordCouponUse(accountId: string, catalog: CouponCatalog, quote: QuoteData, coupon: QuoteCoupon, shareRequested = false) {
   return couponRequest<QuoteCoupon & { useId: string }>(accountId, 'use', {
     ...couponCart(catalog, coupon.code, quote.items), quoteId: quote.id, quoteNumber: quote.number,
-    expectedDiscountCents: coupon.discountCents, expectedTotalCents: coupon.totalCents,
+    ...(shareRequested ? { shareRequested } : {}), expectedDiscountCents: coupon.discountCents, expectedTotalCents: coupon.totalCents,
   })
 }
